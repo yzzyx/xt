@@ -6,16 +6,12 @@ package template
 
 import (
 	"fmt"
-	"text/template/parse"
 )
 
 // Error describes a problem encountered during template Escaping.
 type Error struct {
 	// ErrorCode describes the kind of error.
 	ErrorCode ErrorCode
-	// Node is the node that caused the problem, if known.
-	// If not nil, it overrides Name and Line.
-	Node parse.Node
 	// Name is the name of the template in which the error was encountered.
 	Name string
 	// Line is the line number of the error in the template source or 0.
@@ -233,9 +229,6 @@ const (
 
 func (e *Error) Error() string {
 	switch {
-	case e.Node != nil:
-		loc, _ := (*parse.Tree)(nil).ErrorContext(e.Node)
-		return fmt.Sprintf("html/template:%s: %s", loc, e.Description)
 	case e.Line != 0:
 		return fmt.Sprintf("html/template:%s:%d: %s", e.Name, e.Line, e.Description)
 	case e.Name != "":
@@ -244,8 +237,10 @@ func (e *Error) Error() string {
 	return "html/template: " + e.Description
 }
 
-// errorf creates an error given a format string f and args.
-// The template Name still needs to be supplied.
-func errorf(k ErrorCode, node parse.Node, line int, f string, args ...any) *Error {
-	return &Error{k, node, "", line, fmt.Sprintf(f, args...)}
+// errorf creates an error given a format string f and args. The node parameter
+// is unused here (it carried a text/template parse node in the original) but is
+// kept so the ported transition functions call errorf unchanged.
+func errorf(k ErrorCode, node any, line int, f string, args ...any) *Error {
+	_ = node
+	return &Error{k, "", line, fmt.Sprintf(f, args...)}
 }

@@ -7,7 +7,6 @@ package template
 import (
 	"fmt"
 	"slices"
-	"text/template/parse"
 )
 
 // context describes the state an HTML parser must be in when it reaches the
@@ -29,7 +28,6 @@ type context struct {
 	jsBraceDepth []int
 	attr         attr
 	element      element
-	n            parse.Node // for range break/continue
 	err          *Error
 }
 
@@ -51,35 +49,6 @@ func (c context) eq(d context) bool {
 		c.attr == d.attr &&
 		c.element == d.element &&
 		c.err == d.err
-}
-
-// mangle produces an identifier that includes a suffix that distinguishes it
-// from template names mangled with different contexts.
-func (c context) mangle(templateName string) string {
-	// The mangled name for the default context is the input templateName.
-	if c.state == stateText {
-		return templateName
-	}
-	s := templateName + "$htmltemplate_" + c.state.String()
-	if c.delim != delimNone {
-		s += "_" + c.delim.String()
-	}
-	if c.urlPart != urlPartNone {
-		s += "_" + c.urlPart.String()
-	}
-	if c.jsCtx != jsCtxRegexp {
-		s += "_" + c.jsCtx.String()
-	}
-	if c.jsBraceDepth != nil {
-		s += fmt.Sprintf("_jsBraceDepth(%v)", c.jsBraceDepth)
-	}
-	if c.attr != attrNone {
-		s += "_" + c.attr.String()
-	}
-	if c.element != elementNone {
-		s += "_" + c.element.String()
-	}
-	return s
 }
 
 // clone returns a copy of c with the same field values.
