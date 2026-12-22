@@ -61,6 +61,91 @@ func (x Context) Escapers() (Context, []string, error) {
 // Equal reports whether x and y are the same context.
 func (x Context) Equal(y Context) bool { return x.c.eq(y.c) }
 
+// nudge returns the context that would result from following empty-string
+// transitions out of c: those a parser takes on seeing the first character of
+// a value whose text has not yet arrived. A template fragment ends before that
+// character, so the context at the fragment boundary is "un-nudged"; nudging it
+// lets the end of one conditional branch line up with another.
+//
+// For example, parsing `<a href=` ends in stateBeforeValue, but one more rune,
+// `<a href=x`, moves through two zero-width transitions into stateURL. nudge
+// applies those transitions so the boundary context matches.
+func nudge(c context) context {
+	switch c.state {
+	case stateTag:
+		// In `<foo {{.}}`, the action may be an attribute name.
+		return context{state: stateAttrName, element: c.element}
+	case stateBeforeValue:
+		// In `<foo bar={{.}}`, the action is an unquoted value.
+		return context{state: attrStartStates[c.attr], delim: delimSpaceOrTagEnd, element: c.element}
+	case stateAfterName:
+		// In `<foo bar {{.}}`, the action is an attribute name.
+		return context{state: stateAttrName, element: c.element}
+	}
+	return c
+}
+
+// join merges the contexts at the ends of two conditional branches into the
+// single context that follows the conditional, so parsing can continue the
+// same way whichever branch ran. It returns an error context when the branches
+// end too differently to reconcile.
+func join(a, b context) context {
+	if a.state == stateError {
+		return a
+	}
+	if b.state == stateError {
+		return b
+	}
+	if a.eq(b) {
+		return a
+	}
+
+	c := a
+	c.urlPart = b.urlPart
+	if c.eq(b) {
+		// The contexts differ only by urlPart.
+		c.urlPart = urlPartUnknown
+		return c
+	}
+
+	c = a
+	c.jsCtx = b.jsCtx
+	if c.eq(b) {
+		// The contexts differ only by jsCtx.
+		c.jsCtx = jsCtxUnknown
+		return c
+	}
+
+	// Allow a nudged context to join with an un-nudged one. This is what lets
+	//   <foo {{if .C}}attr{{end}}>
+	// reconcile: the taken branch ends in stateAttrName, the empty path in
+	// stateTag, and nudge(stateTag) is stateAttrName.
+	if e, d := nudge(a), nudge(b); !(e.eq(a) && d.eq(b)) {
+		if c = join(e, d); c.state != stateError {
+			return c
+		}
+	}
+
+	return context{state: stateError}
+}
+
+// Join merges x and y, the contexts at the ends of two branches of a
+// conditional, into the single context that follows it, so that output after
+// the conditional is escaped the same way whichever branch ran. ok is false
+// when the branches end too differently to continue from safely.
+//
+// Branch-end contexts are reconciled rather than compared outright because a
+// branch can stop in the middle of an HTML construct, such as an attribute
+// name in `<foo {{if .C}}attr{{end}}>`, where one branch ends in the tag and
+// the other inside the name; Join lines these up.
+func (x Context) Join(y Context) (Context, bool) {
+	c := join(x.c, y.c)
+	if c.state == stateError {
+		return Context{c}, false
+	}
+	return Context{c}, true
+}
+
 // Err returns the error carried by an error context, or nil.
 func (x Context) Err() error {
 	if x.c.err != nil {

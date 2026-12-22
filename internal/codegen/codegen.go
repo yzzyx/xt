@@ -515,13 +515,15 @@ func emitIf(b *strings.Builder, name string, n *ast.If, ctx escape.Context, used
 			end, haveEnd = c, true
 			return nil
 		}
-		if !end.Equal(c) {
+		merged, ok := end.Join(c)
+		if !ok {
 			return &parser.SyntaxError{
 				Name: name, Line: n.Line, Col: n.Col,
 				Msg: fmt.Sprintf("{%% if %%} branches end in different escaping contexts (%v vs %v); "+
 					"an output after the {%% endif %%} could not be escaped safely", end, c),
 			}
 		}
+		end = merged
 		return nil
 	}
 	for i, br := range n.Branches {
@@ -598,19 +600,14 @@ func emitFor(b *strings.Builder, name string, n *ast.For, ctx escape.Context, us
 	fmt.Fprintf(b, "__seq := %s\n", seq)
 	b.WriteString("__n := len(__seq)\n")
 
+	emptyEnd, haveEmpty := ctx, false
 	if n.Else != nil {
 		b.WriteString("if __n == 0 {\n")
-		emptyEnd, err := emitNodes(b, name, n.Else, ctx, used, nil)
+		emptyEnd, err = emitNodes(b, name, n.Else, ctx, used, nil)
 		if err != nil {
 			return ctx, err
 		}
-		if !emptyEnd.Equal(ctx) {
-			return ctx, &parser.SyntaxError{
-				Name: name, Line: n.Line, Col: n.Col,
-				Msg: fmt.Sprintf("{%% empty %%} body ends in a different escaping context (%v) than the {%% for %%} begins in (%v)",
-					emptyEnd, ctx),
-			}
-		}
+		haveEmpty = true
 		b.WriteString("} else {\n")
 	}
 
@@ -625,14 +622,18 @@ func emitFor(b *strings.Builder, name string, n *ast.For, ctx escape.Context, us
 	b.WriteString("forloop.First = __i == 0\n")
 	b.WriteString("forloop.Last = __i == __n-1\n")
 	// The body is escaped from the loop's entry context. A loop may run any
-	// number of times, so the body must begin and end in the same context for
-	// the context after the loop (the entry context) to be well-defined. A
-	// mismatch is a compile error.
+	// number of times, so the body's end context must reconcile with its entry
+	// context: iteration N+1 begins where iteration N ended, and both must be
+	// escaped the same way. The contexts need not be identical — a body that
+	// ends mid-construct (say an attribute name) reconciles with its start the
+	// same way if-branch ends do (see escape.Context.Join) — but an
+	// irreconcilable pair is a compile error.
 	bodyEnd, err := emitNodes(b, name, n.Body, ctx, used, nil)
 	if err != nil {
 		return ctx, err
 	}
-	if !bodyEnd.Equal(ctx) {
+	reentry, ok := ctx.Join(bodyEnd)
+	if !ok {
 		return ctx, &parser.SyntaxError{
 			Name: name, Line: n.Line, Col: n.Col,
 			Msg: fmt.Sprintf("{%% for %%} body begins and ends in different escaping contexts (%v vs %v); "+
@@ -646,7 +647,24 @@ func emitFor(b *strings.Builder, name string, n *ast.For, ctx escape.Context, us
 		b.WriteString("}\n") // else
 	}
 	b.WriteString("}\n") // block
-	return ctx, nil
+
+	// The context after the loop must cover every way out: zero iterations (the
+	// {% empty %} body, or the entry context when there is none) and one or more
+	// iterations (the reconciled body context). They must all merge into one
+	// well-defined context, or an output after the {% endfor %} could not be
+	// escaped safely.
+	after := reentry
+	if haveEmpty {
+		after, ok = after.Join(emptyEnd)
+		if !ok {
+			return ctx, &parser.SyntaxError{
+				Name: name, Line: n.Line, Col: n.Col,
+				Msg: fmt.Sprintf("{%% empty %%} body ends in a different escaping context (%v) than the {%% for %%} loop does (%v)",
+					emptyEnd, reentry),
+			}
+		}
+	}
+	return after, nil
 }
 
 // emitInclude writes an Include node as: construct the included template's

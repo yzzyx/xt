@@ -1721,3 +1721,36 @@ func moduleRoot(t *testing.T) string {
 	}
 	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
 }
+
+func TestTagInEl(t *testing.T) {
+	validTests := []string{
+		`<button class="test" {% if not Enabled %}disabled{% endif %}>`,
+		`<button class="test {% if not Enabled %}disabled{% endif %}">`,
+		`<button class="test {% if not Enabled %}disabled{% else %}enabled{% endif %}">`,
+	}
+	invalidTests := []string{
+		`<button class="test" {% if not Enabled %}disabled>{% endif %}`,
+		`<button class="test" {% if not Enabled %}disabled>{% else %}something{% endif %}`,
+	}
+
+	for _, tst := range validTests {
+		doc, err := parser.ParseDocument("child.html", tst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = GenerateWith(doc, "tmpl", nil)
+		if err != nil {
+			t.Errorf("Got error from GenerateWith for '%s': %v", tst, err)
+		}
+	}
+	for _, tst := range invalidTests {
+		doc, err := parser.ParseDocument("child.html", tst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = GenerateWith(doc, "tmpl", nil)
+		if err == nil {
+			t.Errorf("Expected error from GenerateWith for '%s'", tst)
+		}
+	}
+}
