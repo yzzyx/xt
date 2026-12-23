@@ -287,7 +287,7 @@ func (p *parser) parseWith() (*ast.With, error) {
 	return node, nil
 }
 
-// parseBlock parses "{% block Name %}…{% endblock %}" into a Block node. The
+// parseBlock parses "{% block Name %}…{% endblock [Name] %}" into a Block node. The
 // name must be an identifier and unique within the file.
 func (p *parser) parseBlock() (*ast.Block, error) {
 	start := p.next() // ItemTagStart
@@ -323,7 +323,9 @@ func (p *parser) parseBlock() (*ast.Block, error) {
 		body = []ast.Node{} // non-nil marks a parsed block even when empty
 	}
 	node.Body = body
-	if err := p.consumeTag("endblock"); err != nil {
+
+	err = p.consumeEndBlock(nameItem.Val)
+	if err != nil {
 		return nil, err
 	}
 	return node, nil
@@ -486,6 +488,37 @@ func (p *parser) consumeTag(name string) error {
 		return p.errorf(it, "expected {%% %s %%}", name)
 	}
 	p.next()
+	_, err := p.expect(lexer.ItemTagEnd, `"%}"`)
+	return err
+}
+
+// consumeEndBlock consumes an endblock-tag, with or without name argument
+// "{% endblock %}" or "{% endblock name %}".
+func (p *parser) consumeEndBlock(name string) error {
+	if _, err := p.expect(lexer.ItemTagStart, `"{%"`); err != nil {
+		return err
+	}
+	it := p.peek()
+	if it.Type != lexer.ItemIdent || it.Val != "endblock" {
+		return p.errorf(it, "expected {%% endblock %%}")
+	}
+	p.next()
+
+	it = p.peek()
+	if it.Type == lexer.ItemTagEnd {
+		p.next()
+		return nil
+	}
+
+	if it.Type != lexer.ItemIdent {
+		return p.errorf(it, "unexpected %s (expected ident or %%}", it)
+	}
+
+	if it.Val != name {
+		return p.errorf(it, "expected endblock with name %s (was %s)", name, it.Val)
+	}
+	p.next()
+
 	_, err := p.expect(lexer.ItemTagEnd, `"%}"`)
 	return err
 }

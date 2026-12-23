@@ -553,7 +553,9 @@ func TestBlockName(t *testing.T) {
 // and a block with an empty body are fine.
 func TestParseBlock(t *testing.T) {
 	doc, err := ParseDocument("base.html",
-		`<title>{% block title %}Home{% endblock %}</title>{% block body %}{% endblock %}`)
+		`<title>{% block title %}Home{% endblock %}</title>
+		{% block body %}{% endblock %}
+		{% block nn %}{% endblock nn %}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -563,8 +565,8 @@ func TestParseBlock(t *testing.T) {
 			blocks = append(blocks, b)
 		}
 	}
-	if len(blocks) != 2 {
-		t.Fatalf("got %d blocks, want 2", len(blocks))
+	if len(blocks) != 3 {
+		t.Fatalf("got %d blocks, want 3", len(blocks))
 	}
 	if blocks[0].Name != "title" || len(blocks[0].Body) != 1 {
 		t.Errorf("block 0 = %q with %d nodes, want title/1", blocks[0].Name, len(blocks[0].Body))
@@ -580,6 +582,7 @@ func TestParseBlockErrors(t *testing.T) {
 		{"nested", `{% block a %}{% block b %}{% endblock %}{% endblock %}`, "nested {% block %} is not supported"},
 		{"unclosed", `{% block a %}x`, "unexpected end of file in {% block %}"},
 		{"no name", `{% block %}{% endblock %}`, "a block name"},
+		{"name mismatch", `{% block something %}{% endblock other %}`, "expected endblock with name something"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
