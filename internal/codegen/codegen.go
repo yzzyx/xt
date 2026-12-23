@@ -83,7 +83,7 @@ func GenerateWith(doc *parser.Document, pkg string, resolve Resolver) ([]byte, e
 
 	src, err := format.Source([]byte(b.String()))
 	if err != nil {
-		return nil, fmt.Errorf("codegen: generated invalid Go for %s: %w", doc.Name, err)
+		return []byte(b.String()), fmt.Errorf("codegen: generated invalid Go for %s: %w", doc.Name, err)
 	}
 	return src, nil
 }
@@ -722,6 +722,8 @@ func emitInclude(b *strings.Builder, name string, n *ast.Include, ctx escape.Con
 	return ctx, nil
 }
 
+var __namedArgsCnt = 1
+
 // emitTag writes a custom tag as a call to the Go function the author defines
 // beside the generated code: Tag<Name>(ctx, w, args…). A block tag passes its
 // body as a func(w *xt.Writer) error closure, which the tag may run zero, one
@@ -734,14 +736,32 @@ func emitInclude(b *strings.Builder, name string, n *ast.Include, ctx escape.Con
 // unchanged (write balanced output).
 func emitTag(b *strings.Builder, name string, n *ast.Tag, ctx escape.Context, used *bool) (escape.Context, error) {
 	args := []string{"ctx", "w"}
+
+	var posArgs []string
+	var namedArgs []string
 	for _, a := range n.Args {
-		s, err := LowerExpr(a)
+		s, err := LowerExpr(a.Value)
 		if err != nil {
 			return ctx, err
 		}
-		args = append(args, s)
+		if a.Name != "" {
+			namedArgs = append(namedArgs, fmt.Sprintf("xt.NamedArg{ Name: %q, Value: %s }", a.Name, s))
+		} else {
+			posArgs = append(posArgs, s)
+		}
 	}
 	lineDirective(b, name, n.Position().Line)
+
+	// We either pass named arguments as nil or as a typed list of named arguments
+	if len(namedArgs) > 0 {
+		nargs := fmt.Sprintf("namedArgs_%d", __namedArgsCnt)
+		__namedArgsCnt++
+		fmt.Fprintf(b, "%s := xt.NamedArgs([]xt.NamedArg{\n%s,\n})\n", nargs, strings.Join(namedArgs, ",\n"))
+		args = append(args, nargs)
+	} else {
+		args = append(args, "nil")
+	}
+	args = append(args, posArgs...)
 
 	if n.Body == nil { // self-closing
 		fmt.Fprintf(b, "if err := %s(%s); err != nil {\nreturn err\n}\n",

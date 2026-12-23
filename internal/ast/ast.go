@@ -120,7 +120,7 @@ type Block struct {
 type Tag struct {
 	Pos
 	Name string
-	Args []Expr
+	Args []Assign
 	Body []Node // nil for a self-closing tag
 }
 

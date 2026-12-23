@@ -69,7 +69,7 @@ func collectNode(n ast.Node, bound, free map[string]bool) {
 		collectNodes(n.Body, bound, free)
 	case *ast.Tag:
 		for _, a := range n.Args {
-			collectExpr(a, bound, free)
+			collectExpr(a.Value, bound, free)
 		}
 		collectNodes(n.Body, bound, free) // nil for a self-closing tag
 	}

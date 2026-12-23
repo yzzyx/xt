@@ -2,6 +2,7 @@ package codegen
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1002,17 +1003,24 @@ func main() {
 // a block tag also passes its body as a func(w *xt.Writer) error closure.
 func TestGenerateTag(t *testing.T) {
 	doc, err := parser.ParseDocument("t.html",
-		"{% greet name %}{% wrap 1 %}B{% endwrap %}", "wrap")
+		`{% greet name %}
+			{% wrap 1 %}B{% endwrap %}
+			{% named_tag "pos" n1="named-arg-1" n2=123 %}`, "wrap")
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, err := Generate(doc, "tmpl")
 	if err != nil {
+		fmt.Println(string(got))
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"if err := TagGreet(ctx, w, name); err != nil {",
-		"if err := TagWrap(ctx, w, 1, func(w *xt.Writer) error {",
+		"if err := TagGreet(ctx, w, nil, name); err != nil {",
+		"if err := TagWrap(ctx, w, nil, 1, func(w *xt.Writer) error {",
+		"namedArgs_1 := xt.NamedArgs([]xt.NamedArg{",
+		`{Name: "n1", Value: "named-arg-1"},`,
+		`{Name: "n2", Value: 123},`,
+		`if err := TagNamedTag(ctx, w, namedArgs_1, "pos"); err != nil {`,
 		"}); err != nil {",
 	} {
 		if !bytes.Contains(got, []byte(want)) {
@@ -1033,12 +1041,16 @@ func TestGenerateTagRuns(t *testing.T) {
 	}
 
 	doc, err := parser.ParseDocument("tags.html",
-		"{% greet name %}{% wrap %}[{{ name }}]{% endwrap %}", "wrap")
+		`{% greet name %}
+{% wrap %}[{{ name }}]{% endwrap %}
+{% named_tag n1=name %}
+{% named_tag n1=name n2=123 %}`, "wrap")
 	if err != nil {
 		t.Fatal(err)
 	}
 	gen, err := Generate(doc, "main")
 	if err != nil {
+		fmt.Println(string(gen))
 		t.Fatal(err)
 	}
 
@@ -1055,18 +1067,19 @@ func TestGenerateTagRuns(t *testing.T) {
 
 import (
 	"context"
+	"fmt"
 
 	xt "github.com/yzzyx/xt"
 )
 
-func TagGreet(ctx context.Context, w *xt.Writer, name string) error {
+func TagGreet(ctx context.Context, w *xt.Writer, namedArgs xt.NamedArgs, name string) error {
 	w.N().S("Hi ")
 	w.N().S(name)
-	w.N().S("; ")
+	w.N().S(";")
 	return w.Err()
 }
 
-func TagWrap(ctx context.Context, w *xt.Writer, body func(w *xt.Writer) error) error {
+func TagWrap(ctx context.Context, w *xt.Writer, namedArgs xt.NamedArgs, body func(w *xt.Writer) error) error {
 	w.N().S("<")
 	if err := body(w); err != nil {
 		return err
@@ -1076,6 +1089,13 @@ func TagWrap(ctx context.Context, w *xt.Writer, body func(w *xt.Writer) error) e
 	}
 	w.N().S(">")
 	return w.Err()
+}
+
+func TagNamedTag(ctx context.Context, w *xt.Writer, namedArgs xt.NamedArgs) error {
+	for _, a := range namedArgs {
+		w.N().S(fmt.Sprintf("%s=%v\n", a.Name, a.Value))
+	}
+	return nil
 }
 `
 	if err := os.WriteFile(filepath.Join(dir, "tagfuncs.go"), []byte(tags), 0o644); err != nil {
@@ -1110,7 +1130,14 @@ func main() {
 	if err != nil {
 		t.Fatalf("go run failed: %v\n%s", err, out)
 	}
-	want := "Hi Ada; <[Ada][Ada]>"
+	want := `Hi Ada;
+<[Ada][Ada]>
+n1=Ada
+
+n1=Ada
+n2=123
+`
+
 	if string(out) != want {
 		t.Errorf("output = %q, want %q", out, want)
 	}

@@ -106,13 +106,15 @@ func (p *printer) node(n Node) {
 	case *Tag:
 		p.b.WriteString("{% ")
 		p.b.WriteString(n.Name)
-		for i, a := range n.Args {
-			if i == 0 {
-				p.b.WriteString(" ")
+		for _, a := range n.Args {
+			p.b.WriteString(" ")
+			if a.Name != "" {
+				p.b.WriteString(a.Name)
+				p.b.WriteString("=")
+				p.expr(a.Value)
 			} else {
-				p.b.WriteString(", ")
+				p.expr(a.Value)
 			}
-			p.expr(a)
 		}
 		p.b.WriteString(" %}")
 		if n.Body != nil { // a block tag; nil Body means self-closing

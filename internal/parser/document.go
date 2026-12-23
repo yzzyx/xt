@@ -404,7 +404,7 @@ func (p *parser) parseExtends() (*ast.Extends, error) {
 // parseTag parses a custom tag (any tag name that is not a builtin). It lowers
 // to a "Tag<Name>" Go call the author defines beside the generated code. A tag
 // whose name is in blockTags reads its body until "{% end<name> %}"; any other
-// tag is self-closing. Args are positional, comma-separated expressions.
+// tag is self-closing. Arguments can be positional or named: "{% name arg1 A=... B=... %}"
 func (p *parser) parseTag(name string) (*ast.Tag, error) {
 	// A bare "{% end<x> %}" for a declared block tag, reached here, has no
 	// matching opener (an opener would have consumed it via parseBody's stop).
@@ -417,15 +417,30 @@ func (p *parser) parseTag(name string) (*ast.Tag, error) {
 	node := &ast.Tag{Pos: pos(start), Name: name}
 
 	for !p.at(lexer.ItemTagEnd) {
+
+		// Check if we have a named argument
+		if p.peek().Type == lexer.ItemIdent &&
+			p.peekN(1).Type == lexer.ItemAssign {
+
+			argName, err := p.expect(lexer.ItemIdent, "a variable name")
+			if err != nil {
+				return nil, err
+			}
+			p.next() // Skip ItemAssign
+			val, err := p.parseExpression()
+			if err != nil {
+				return nil, err
+			}
+			node.Args = append(node.Args, ast.Assign{Name: argName.Val, Value: val})
+			continue
+		}
+
 		arg, err := p.parseExpression()
 		if err != nil {
 			return nil, err
 		}
-		node.Args = append(node.Args, arg)
-		if !p.at(lexer.ItemComma) {
-			break
-		}
-		p.next()
+
+		node.Args = append(node.Args, ast.Assign{Name: "", Value: arg})
 	}
 	if _, err := p.expect(lexer.ItemTagEnd, `"%}"`); err != nil {
 		return nil, err

@@ -405,7 +405,7 @@ func TestParseTag(t *testing.T) {
 	})
 
 	t.Run("self-closing with args", func(t *testing.T) {
-		doc, err := ParseDocument("t.html", "{% greet user, 42 %}")
+		doc, err := ParseDocument("t.html", "{% greet user 42 %}")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -413,11 +413,28 @@ func TestParseTag(t *testing.T) {
 		if len(n.Args) != 2 {
 			t.Fatalf("got %d args, want 2", len(n.Args))
 		}
-		if id, ok := n.Args[0].(*ast.Ident); !ok || id.Name != "user" {
+		if id, ok := n.Args[0].Value.(*ast.Ident); !ok || id.Name != "user" {
 			t.Errorf("arg 0 = %#v, want Ident user", n.Args[0])
 		}
-		if lit, ok := n.Args[1].(*ast.IntLit); !ok || lit.Value != 42 {
+		if lit, ok := n.Args[1].Value.(*ast.IntLit); !ok || lit.Value != 42 {
 			t.Errorf("arg 1 = %#v, want IntLit 42", n.Args[1])
+		}
+	})
+
+	t.Run("self-closing with named args", func(t *testing.T) {
+		doc, err := ParseDocument("t.html", "{% greet user=42 %}")
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := doc.Nodes[0].(*ast.Tag)
+		if len(n.Args) != 1 {
+			t.Fatalf("got %d args, want 1", len(n.Args))
+		}
+		if n.Args[0].Name != "user" {
+			t.Errorf("arg 0 has name %s, want user", n.Args[0].Name)
+		}
+		if lit, ok := n.Args[0].Value.(*ast.IntLit); !ok || lit.Value != 42 {
+			t.Errorf("arg 0 = %#v, want IntLit 42", n.Args[0].Value)
 		}
 	})
 
