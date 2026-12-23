@@ -384,6 +384,14 @@ func lexString(l *Lexer) stateFn {
 func lexOperator(l *Lexer) stateFn {
 	if l.pos+1 < len(l.input) {
 		switch l.input[l.pos : l.pos+2] {
+		case "&&":
+			l.accept("&&")
+			l.emit(ItemAnd)
+			return lexInside
+		case "||":
+			l.accept("||")
+			l.emit(ItemOr)
+			return lexInside
 		case "==":
 			l.accept("==")
 			l.emit(ItemEq)

@@ -26,6 +26,9 @@ func TestParseExprPrecedence(t *testing.T) {
 		{"-2 ^ 2", "-(2 ^ 2)"},             // unary looser than power
 		{"-a * b", "(-a) * b"},             // unary tighter than multiply
 		{"a and b or c", "(a and b) or c"}, // and tighter than or
+		{"a && b or c", "(a and b) or c"},  // and tighter than or
+		{"a and b || c", "(a and b) or c"}, // and tighter than or
+		{"a && b || c", "(a and b) or c"},  // and tighter than or
 		{"not a and b", "(not a) and b"},   // not tighter than and
 		{"not not x", "not (not x)"},
 		{"a == b and c", "(a == b) and c"},
@@ -65,17 +68,17 @@ func TestParseExprPrecedence(t *testing.T) {
 
 func TestParseExprErrors(t *testing.T) {
 	tests := []string{
-		"a +",         // missing right operand
-		"(a + b",      // unclosed paren
-		"a b",         // trailing garbage
-		"items[0",     // unclosed index
-		"1.2.3",       // member access on a number literal
-		"items.0",     // §2.2 divergence: Django's dot-index form is rejected
-		"| upper",     // filter with no subject
-		"f(a,",        // dangling comma / missing arg
-		"user.",       // member with no name
-		"value|",      // filter with no name
-		"value|f:",    // filter arg promised but missing
+		"a +",      // missing right operand
+		"(a + b",   // unclosed paren
+		"a b",      // trailing garbage
+		"items[0",  // unclosed index
+		"1.2.3",    // member access on a number literal
+		"items.0",  // §2.2 divergence: Django's dot-index form is rejected
+		"| upper",  // filter with no subject
+		"f(a,",     // dangling comma / missing arg
+		"user.",    // member with no name
+		"value|",   // filter with no name
+		"value|f:", // filter arg promised but missing
 	}
 	for _, src := range tests {
 		t.Run(src, func(t *testing.T) {
