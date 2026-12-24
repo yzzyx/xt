@@ -69,6 +69,18 @@ func TestDelimiterScanning(t *testing.T) {
 			},
 		},
 		{
+			name:  "tag",
+			input: "{% if !x %}",
+			want: []tok{
+				{ItemTagStart, "{%"},
+				{ItemIdent, "if"},
+				{ItemNot, "!"},
+				{ItemIdent, "x"},
+				{ItemTagEnd, "%}"},
+				{ItemEOF, ""},
+			},
+		},
+		{
 			name:  "comment",
 			input: "{# a note #}",
 			want: []tok{

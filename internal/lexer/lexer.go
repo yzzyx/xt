@@ -450,6 +450,8 @@ func lexOperator(l *Lexer) stateFn {
 		l.emit(ItemComma)
 	case '=':
 		l.emit(ItemAssign)
+	case '!':
+		l.emit(ItemNot)
 	default:
 		return l.errorAt(l.startLine, l.startCol, "unexpected character %q", r)
 	}

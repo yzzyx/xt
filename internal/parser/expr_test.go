@@ -30,6 +30,7 @@ func TestParseExprPrecedence(t *testing.T) {
 		{"a and b || c", "(a and b) or c"}, // and tighter than or
 		{"a && b || c", "(a and b) or c"},  // and tighter than or
 		{"not a and b", "(not a) and b"},   // not tighter than and
+		{"!a and b", "(not a) and b"},      // ! (not) tighter than and
 		{"not not x", "not (not x)"},
 		{"a == b and c", "(a == b) and c"},
 		{"a < b < c", "(a < b) < c"}, // comparisons left-assoc
