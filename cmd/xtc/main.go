@@ -17,8 +17,10 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
+	"go/format"
 	"io"
 	"io/fs"
 	"os"
@@ -31,10 +33,12 @@ import (
 
 // options holds the resolved command-line configuration.
 type options struct {
-	pkg       string
-	blockTags []string
-	out       string
-	verbose   bool
+	pkg           string
+	blockTags     []string
+	out           string
+	verbose       bool
+	generateTypes bool
+	force         bool
 }
 
 func main() {
@@ -45,6 +49,8 @@ func main() {
 	fset.StringVar(&opt.pkg, "package", opt.pkg, "go package name for generated files")
 	fset.StringVar(&opt.out, "o", "", "output directory (default is the same as <dir>)")
 	fset.BoolVar(&opt.verbose, "v", false, "verbose output")
+	fset.BoolVar(&opt.generateTypes, "types", false, "write type definition to 'types.go'")
+	fset.BoolVar(&opt.force, "f", false, "force writing of types file (overwrite existing)")
 	fset.Var(&blockTags, "block-tag", "name of a custom block tag with an end tag (repeatable)")
 	fset.Usage = func() {
 		fmt.Fprintf(os.Stderr, "usage: xtc [flags] <dir>\n\n")
@@ -85,8 +91,18 @@ func run(dir string, opt options, warn io.Writer) error {
 	}
 	ld := &loader{root: dir, blockTags: tags, cache: map[string]*parser.Document{}}
 
+	outDir := ld.root
+	if opt.out != "" {
+		outDir = opt.out
+	}
+
+	types := &bytes.Buffer{}
+	if opt.generateTypes {
+		fmt.Fprintf(types, "package %s\n\n", opt.pkg)
+	}
+
 	replacer := strings.NewReplacer(string([]rune{filepath.Separator}), "__")
-	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -112,21 +128,66 @@ func run(dir string, opt options, warn io.Writer) error {
 		if err != nil {
 			return err
 		}
-		gen, err := codegen.GenerateWith(doc, opt.pkg, ld.resolve)
+		gen, typ, err := codegen.GenerateWith(doc, opt.pkg, ld.resolve)
 		if err != nil {
 			return err
 		}
 
-		fname := strings.ToLower(replacer.Replace(rel))
-
-		var outFile string
-		if opt.out != "" {
-			outFile = filepath.Join(opt.out, fname+".go")
-		} else {
-			outFile = filepath.Join(ld.root, fname+".go")
+		if opt.generateTypes {
+			types.Write(typ)
+			types.WriteString("\n")
 		}
-		return os.WriteFile(outFile, gen, 0o644)
+
+		fname := strings.ToLower(replacer.Replace(rel))
+		return os.WriteFile(filepath.Join(outDir, fname+".go"), gen, 0o644)
 	})
+
+	if err != nil {
+		return err
+	}
+
+	if opt.generateTypes {
+		fd, err := openFile(filepath.Join(outDir, "types.go"), opt.force)
+		if err != nil {
+			return err
+		}
+
+		if fd != nil {
+			fmtTypes, err := format.Source(types.Bytes())
+			if err != nil {
+				return err
+			}
+			fd.Write(fmtTypes)
+			fd.Close()
+		}
+	}
+
+	return nil
+}
+
+func openFile(fname string, force bool) (*os.File, error) {
+	var exists bool
+	st, err := os.Stat(fname)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return nil, fmt.Errorf("could not stat file %s: %v", fname, err)
+		}
+	} else {
+		exists = true
+		if st.IsDir() {
+			return nil, fmt.Errorf("cannot write to %s - it's a directory", fname)
+		}
+	}
+	if exists && !force {
+		return nil, nil
+	}
+
+	f, err := os.OpenFile(fname, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	if err != nil {
+		return nil, err
+	}
+
+	return f, nil
 }
 
 // loader reads and parses templates under root, caching by their root-relative

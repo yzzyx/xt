@@ -18,7 +18,7 @@ func TestGenerateGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Generate(doc, "tmpl")
+	got, _, err := Generate(doc, "tmpl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestGenerateBacktick(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Generate(doc, "tmpl")
+	got, _, err := Generate(doc, "tmpl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestGenerateOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Generate(doc, "tmpl")
+	got, _, err := Generate(doc, "tmpl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestGenerateLineDirectives(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Generate(doc, "views")
+	got, _, err := Generate(doc, "views")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestGenerateBadTemplateCitesTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := Generate(doc, "badtmpl")
+	gen, _, err := Generate(doc, "badtmpl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestGenerateBuildsAndRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := Generate(doc, "main")
+	gen, _, err := Generate(doc, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestGenerateIf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Generate(doc, "tmpl")
+	got, _, err := Generate(doc, "tmpl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestGenerateIfRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := Generate(doc, "main")
+	gen, _, err := Generate(doc, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func TestGenerateFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Generate(single, "tmpl")
+	got, _, err := Generate(single, "tmpl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +348,7 @@ func TestGenerateFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got2, err := Generate(two, "tmpl")
+	got2, _, err := Generate(two, "tmpl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +374,7 @@ func TestGenerateForRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := Generate(doc, "main")
+	gen, _, err := Generate(doc, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,7 +432,7 @@ func TestGenerateWith(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Generate(doc, "tmpl")
+	got, _, err := Generate(doc, "tmpl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -457,7 +457,7 @@ func TestGenerateWithRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := Generate(doc, "main")
+	gen, _, err := Generate(doc, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -512,7 +512,7 @@ func TestGenerateInclude(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Generate(doc, "tmpl")
+	got, _, err := Generate(doc, "tmpl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -541,7 +541,7 @@ func TestGenerateIncludeRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	genPartial, err := Generate(partial, "main")
+	genPartial, _, err := Generate(partial, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -549,7 +549,7 @@ func TestGenerateIncludeRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	genPage, err := Generate(page, "main")
+	genPage, _, err := Generate(page, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -622,7 +622,7 @@ func TestGenerateContextJoin(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parse: %v", err)
 			}
-			if _, err := Generate(doc, "tmpl"); err == nil {
+			if _, _, err := Generate(doc, "tmpl"); err == nil {
 				t.Errorf("expected a context-join error for %q", c.src)
 			}
 		})
@@ -634,7 +634,7 @@ func TestGenerateContextJoin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Generate(doc, "tmpl"); err != nil {
+		if _, _, err := Generate(doc, "tmpl"); err != nil {
 			t.Errorf("unexpected error for balanced branch: %v", err)
 		}
 	})
@@ -654,7 +654,7 @@ func TestGenerateIncludeContextCheck(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := Generate(doc, "tmpl"); err != nil {
+			if _, _, err := Generate(doc, "tmpl"); err != nil {
 				t.Errorf("unexpected error: %v", err)
 			}
 		})
@@ -671,7 +671,7 @@ func TestGenerateIncludeContextCheck(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := Generate(doc, "tmpl"); err == nil {
+			if _, _, err := Generate(doc, "tmpl"); err == nil {
 				t.Errorf("expected a context-mismatch error for %q", src)
 			}
 		})
@@ -698,7 +698,7 @@ func TestGenerateContextEscapers(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := Generate(doc, "tmpl")
+			got, _, err := Generate(doc, "tmpl")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -724,7 +724,7 @@ func TestGenerateContextEscapersRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := Generate(doc, "main")
+	gen, _, err := Generate(doc, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -784,7 +784,7 @@ func TestGenerateSafeFilter(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := Generate(doc, "tmpl")
+		got, _, err := Generate(doc, "tmpl")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -797,7 +797,7 @@ func TestGenerateSafeFilter(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := Generate(doc, "tmpl")
+		got, _, err := Generate(doc, "tmpl")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -822,7 +822,7 @@ func TestGenerateSafeRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := Generate(doc, "main")
+	gen, _, err := Generate(doc, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -888,7 +888,7 @@ func TestGenerateMarkerArgRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := Generate(doc, "main")
+	gen, _, err := Generate(doc, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -950,7 +950,7 @@ func TestGenerateOutputEscapes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := Generate(doc, "main")
+	gen, _, err := Generate(doc, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1009,7 +1009,7 @@ func TestGenerateTag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Generate(doc, "tmpl")
+	got, _, err := Generate(doc, "tmpl")
 	if err != nil {
 		fmt.Println(string(got))
 		t.Fatal(err)
@@ -1048,7 +1048,7 @@ func TestGenerateTagRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := Generate(doc, "main")
+	gen, _, err := Generate(doc, "main")
 	if err != nil {
 		fmt.Println(string(gen))
 		t.Fatal(err)
@@ -1160,7 +1160,7 @@ func TestGenerateFilterRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := Generate(doc, "main")
+	gen, _, err := Generate(doc, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1237,7 +1237,7 @@ func TestGenerateBuiltinFilters(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.src, err)
 		}
-		got, err := Generate(doc, "tmpl")
+		got, _, err := Generate(doc, "tmpl")
 		if err != nil {
 			t.Fatalf("%s: %v", c.src, err)
 		}
@@ -1262,7 +1262,7 @@ func TestGenerateBuiltinFiltersRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := Generate(doc, "main")
+	gen, _, err := Generate(doc, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1318,7 +1318,7 @@ func TestGenerateBaseBlocks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Generate(doc, "tmpl")
+	got, _, err := Generate(doc, "tmpl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1354,7 +1354,7 @@ func TestGenerateBlockPlacementErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Generate(doc, "tmpl"); err == nil {
+	if _, _, err := Generate(doc, "tmpl"); err == nil {
 		t.Error("expected a codegen error for a block inside {% if %}")
 	}
 }
@@ -1376,7 +1376,7 @@ func TestGenerateBaseRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := Generate(doc, "main")
+	gen, _, err := Generate(doc, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1454,7 +1454,7 @@ func TestGenerateChildBlocks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := GenerateWith(doc, "tmpl", resolve)
+	got, _, err := GenerateWith(doc, "tmpl", resolve)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1487,7 +1487,7 @@ func TestGenerateChildErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := GenerateWith(bad, "tmpl", resolve); err == nil {
+	if _, _, err := GenerateWith(bad, "tmpl", resolve); err == nil {
 		t.Error("expected an error overriding a block absent from the base")
 	}
 
@@ -1496,7 +1496,7 @@ func TestGenerateChildErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Generate(child, "tmpl"); err == nil {
+	if _, _, err := Generate(child, "tmpl"); err == nil {
 		t.Error("expected an error generating a child with no resolver")
 	}
 }
@@ -1525,11 +1525,11 @@ func TestGenerateChildRun(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	baseGen, err := Generate(baseDoc, "main")
+	baseGen, _, err := Generate(baseDoc, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
-	childGen, err := GenerateWith(childDoc, "main", resolve)
+	childGen, _, err := GenerateWith(childDoc, "main", resolve)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1599,7 +1599,7 @@ func TestGenerateChildSiteContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := GenerateWith(doc, "tmpl", resolve)
+	got, _, err := GenerateWith(doc, "tmpl", resolve)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1626,7 +1626,7 @@ func TestGenerateBlockEndContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = GenerateWith(doc, "tmpl", resolve)
+	_, _, err = GenerateWith(doc, "tmpl", resolve)
 	if err == nil {
 		t.Fatal("expected an error for an override ending in a different context")
 	}
@@ -1658,7 +1658,7 @@ func TestGenerateXSS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := Generate(doc, "main")
+	gen, _, err := Generate(doc, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1765,7 +1765,7 @@ func TestTagInEl(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = GenerateWith(doc, "tmpl", nil)
+		_, _, err = GenerateWith(doc, "tmpl", nil)
 		if err != nil {
 			t.Errorf("Got error from GenerateWith for '%s': %v", tst, err)
 		}
@@ -1775,7 +1775,7 @@ func TestTagInEl(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = GenerateWith(doc, "tmpl", nil)
+		_, _, err = GenerateWith(doc, "tmpl", nil)
 		if err == nil {
 			t.Errorf("Expected error from GenerateWith for '%s'", tst)
 		}

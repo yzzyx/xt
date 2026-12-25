@@ -49,11 +49,11 @@ func TestGenerateWithNilResolver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := Generate(doc, "tmpl")
+	a, _, err := Generate(doc, "tmpl")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := GenerateWith(doc, "tmpl", nil)
+	b, _, err := GenerateWith(doc, "tmpl", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
