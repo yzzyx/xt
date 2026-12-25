@@ -14,13 +14,20 @@
 // Templates reference one another by path relative to <dir>: {% extends %} and
 // {% include %} resolve there, so a child and its base can live in the tree and
 // recompile independently.
+//
+// With -types, xtc also writes "types.go": one struct per template, each
+// template variable a placeholder field of type "any" for the user to retype.
+// It will not clobber an existing types.go unless -f is given. With -update
+// (which implies -types), xtc instead merges into an existing types.go: fields
+// the user retyped or added by hand are kept verbatim, variables a template now
+// references but the struct lacks are appended as "any", a new template's whole
+// struct is appended, and any field no longer referenced by a template is left
+// in place but reported as a warning.
 package main
 
 import (
-	"bytes"
 	"flag"
 	"fmt"
-	"go/format"
 	"io"
 	"io/fs"
 	"os"
@@ -39,6 +46,7 @@ type options struct {
 	verbose       bool
 	generateTypes bool
 	force         bool
+	update        bool
 }
 
 func main() {
@@ -51,6 +59,7 @@ func main() {
 	fset.BoolVar(&opt.verbose, "v", false, "verbose output")
 	fset.BoolVar(&opt.generateTypes, "types", false, "write type definition to 'types.go'")
 	fset.BoolVar(&opt.force, "f", false, "force writing of types file (overwrite existing)")
+	fset.BoolVar(&opt.update, "update", false, "merge new template variables into an existing types.go, keeping user edits (requires -types)")
 	fset.Var(&blockTags, "block-tag", "name of a custom block tag with an end tag (repeatable)")
 	fset.Usage = func() {
 		fmt.Fprintf(os.Stderr, "usage: xtc [flags] <dir>\n\n")
@@ -63,6 +72,10 @@ func main() {
 	}
 	if fset.NArg() != 1 {
 		fset.Usage()
+		os.Exit(2)
+	}
+	if opt.update && !opt.generateTypes {
+		fmt.Fprintln(os.Stderr, "xtc: -update requires -types")
 		os.Exit(2)
 	}
 	opt.blockTags = blockTags
@@ -96,10 +109,7 @@ func run(dir string, opt options, warn io.Writer) error {
 		outDir = opt.out
 	}
 
-	types := &bytes.Buffer{}
-	if opt.generateTypes {
-		fmt.Fprintf(types, "package %s\n\n", opt.pkg)
-	}
+	var infos []codegen.TypeInfo
 
 	replacer := strings.NewReplacer(string([]rune{filepath.Separator}), "__")
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -128,14 +138,13 @@ func run(dir string, opt options, warn io.Writer) error {
 		if err != nil {
 			return err
 		}
-		gen, typ, err := codegen.GenerateWith(doc, opt.pkg, ld.resolve)
+		gen, info, err := codegen.GenerateWith(doc, opt.pkg, ld.resolve)
 		if err != nil {
 			return err
 		}
 
 		if opt.generateTypes {
-			types.Write(typ)
-			types.WriteString("\n")
+			infos = append(infos, info)
 		}
 
 		fname := strings.ToLower(replacer.Replace(rel))
@@ -147,17 +156,34 @@ func run(dir string, opt options, warn io.Writer) error {
 	}
 
 	if opt.generateTypes {
-		fd, err := openFile(filepath.Join(outDir, "types.go"), opt.force)
-		if err != nil {
-			return err
-		}
+		path := filepath.Join(outDir, "types.go")
 
-		if fd != nil {
-			fmtTypes, err := format.Source(types.Bytes())
+		// -update merges into an existing file, preserving user edits; it
+		// implies writing even though the file is already there. Without an
+		// existing file there is nothing to merge, so it falls back to a
+		// normal write.
+		st, statErr := os.Stat(path)
+		if statErr != nil && !os.IsNotExist(statErr) {
+			return fmt.Errorf("could not stat file %s: %v", path, statErr)
+		}
+		if opt.update && statErr == nil && !st.IsDir() {
+			merged, err := updateTypesFile(path, infos, warn)
 			if err != nil {
 				return err
 			}
-			fd.Write(fmtTypes)
+			return os.WriteFile(path, merged, 0o644)
+		}
+
+		fresh, err := renderTypesFile(opt.pkg, infos)
+		if err != nil {
+			return err
+		}
+		fd, err := openFile(path, opt.force)
+		if err != nil {
+			return err
+		}
+		if fd != nil {
+			fd.Write(fresh)
 			fd.Close()
 		}
 	}

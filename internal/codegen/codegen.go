@@ -9,7 +9,6 @@
 package codegen
 
 import (
-	"bytes"
 	"fmt"
 	"go/format"
 	"path/filepath"
@@ -32,18 +31,45 @@ const (
 // base and to validate override names.
 type Resolver func(path string) (*parser.Document, error)
 
+// TypeInfo describes the struct a template compiles onto: the Go type Name
+// derived from its path, the embedded Parent type when the template extends
+// another ("" otherwise), and Vars, the template variables that become fields.
+// Render emits the matching "type … struct { … }" declaration, with each
+// variable a placeholder field of type "any" for the user to retype.
+type TypeInfo struct {
+	Name   string
+	Parent string
+	Vars   []string
+}
+
+// Render returns the Go source for the struct TypeInfo describes: the embedded
+// parent (if any) followed by one "any" field per variable.
+func (t TypeInfo) Render() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "type %s struct {\n", t.Name)
+	if t.Parent != "" {
+		fmt.Fprintf(&b, "\t*%s\n", t.Parent)
+	}
+	for _, v := range t.Vars {
+		fmt.Fprintf(&b, "\t%s any\n", v)
+	}
+	b.WriteString("}\n")
+	return b.String()
+}
+
 // Generate renders doc to formatted Go source in package pkg with no resolver,
 // so a template that extends another is rejected. Use GenerateWith to supply a
 // resolver. See GenerateWith for the output shape.
-func Generate(doc *parser.Document, pkg string) (src []byte, typeDef []byte, err error) {
+func Generate(doc *parser.Document, pkg string) (src []byte, info TypeInfo, err error) {
 	return GenerateWith(doc, pkg, nil)
 }
 
 // GenerateWith renders doc to formatted Go source in package pkg, using resolve
 // (which may be nil) to read any templates doc references. A non-inheritance
 // template compiles to Stream/Write/Render methods on the user-defined struct
-// named for its path.
-func GenerateWith(doc *parser.Document, pkg string, resolve Resolver) (src []byte, typeDef []byte, err error) {
+// named for its path. The returned TypeInfo describes that struct; use its
+// Render method for the declaration.
+func GenerateWith(doc *parser.Document, pkg string, resolve Resolver) (src []byte, info TypeInfo, err error) {
 	// The body is built first so we learn whether it references the escape
 	// package before writing the import block (an unused import would not compile).
 	var body strings.Builder
@@ -62,17 +88,17 @@ func GenerateWith(doc *parser.Document, pkg string, resolve Resolver) (src []byt
 	case doc.Extends != nil:
 		parentType, vars, err = emitChild(&body, doc, &used, resolve)
 		if err != nil {
-			return nil, nil, err
+			return nil, TypeInfo{}, err
 		}
 	case hasTopLevelBlocks(doc.Nodes):
 		vars, err = emitBase(&body, doc, &used, resolve)
 		if err != nil {
-			return nil, nil, err
+			return nil, TypeInfo{}, err
 		}
 	default:
 		vars, err = emitStream(&body, doc, &used)
 		if err != nil {
-			return nil, nil, err
+			return nil, TypeInfo{}, err
 		}
 	}
 
@@ -90,20 +116,11 @@ func GenerateWith(doc *parser.Document, pkg string, resolve Resolver) (src []byt
 
 	src, err = format.Source([]byte(b.String()))
 	if err != nil {
-		return []byte(b.String()), nil, fmt.Errorf("codegen: generated invalid Go for %s: %w", doc.Name, err)
+		return []byte(b.String()), TypeInfo{}, fmt.Errorf("codegen: generated invalid Go for %s: %w", doc.Name, err)
 	}
 
-	typDef := &bytes.Buffer{}
 	typeName, _ := parser.TypeName(doc.Name, "_")
-	fmt.Fprintf(typDef, "type %s struct {\n", typeName)
-	if parentType != "" {
-		fmt.Fprintf(typDef, "\t*%s\n", parentType)
-	}
-	for _, v := range vars {
-		fmt.Fprintf(typDef, "\t%s any\n", v)
-	}
-	fmt.Fprintf(typDef, "}\n")
-	return src, typDef.Bytes(), nil
+	return src, TypeInfo{Name: typeName, Parent: parentType, Vars: vars}, nil
 }
 
 // entryKind maps a template path's extension to the escape entry kind: "css"
