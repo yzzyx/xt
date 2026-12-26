@@ -576,6 +576,117 @@ func TestParseBlock(t *testing.T) {
 	}
 }
 
+// A {% comment %}…{% endcomment %} block produces no nodes; the surrounding
+// text is parsed as usual.
+func TestParseComment(t *testing.T) {
+	t.Run("between text", func(t *testing.T) {
+		doc, err := ParseDocument("t.html", "a{% comment %}hidden{% endcomment %}b")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(doc.Nodes) != 2 {
+			t.Fatalf("got %d nodes %v, want 2", len(doc.Nodes), doc.Nodes)
+		}
+		if txt, ok := doc.Nodes[0].(*ast.Text); !ok || txt.Text != "a" {
+			t.Errorf("node 0 = %#v, want Text %q", doc.Nodes[0], "a")
+		}
+		if txt, ok := doc.Nodes[1].(*ast.Text); !ok || txt.Text != "b" {
+			t.Errorf("node 1 = %#v, want Text %q", doc.Nodes[1], "b")
+		}
+	})
+
+	t.Run("empty", func(t *testing.T) {
+		doc, err := ParseDocument("t.html", "{% comment %}{% endcomment %}")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(doc.Nodes) != 0 {
+			t.Errorf("got %d nodes %v, want 0", len(doc.Nodes), doc.Nodes)
+		}
+	})
+
+	// The body is skipped, not parsed: template syntax inside is ignored even
+	// when it is malformed or unbalanced (e.g. commenting out a work in
+	// progress). None of these should error or produce nodes.
+	t.Run("ignores body content", func(t *testing.T) {
+		cases := []struct{ name, src string }{
+			{"output expr", "{% comment %}{{ x }}{% endcomment %}"},
+			{"nested tags", "{% comment %}{% if a %}x{% endif %}{% endcomment %}"},
+			{"malformed expr", "{% comment %}{{ 1 + }}{% endcomment %}"},
+			{"unbalanced tag", "{% comment %}{% if a %}{% endcomment %}"},
+			{"dangling end tag", "{% comment %}{% endfor %}{% endcomment %}"},
+			{"line comment", "{% comment %}{# note #}{% endcomment %}"},
+			{"duplicate block names", "{% comment %}{% block x %}{% endblock %}{% block x %}{% endblock %}{% endcomment %}"},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				doc, err := ParseDocument("t.html", c.src)
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				if len(doc.Nodes) != 0 {
+					t.Errorf("got %d nodes %v, want 0", len(doc.Nodes), doc.Nodes)
+				}
+			})
+		}
+	})
+
+	// Comments do not nest: an inner {% comment %} is skipped like any other
+	// content, and the first {% endcomment %} closes the whole block.
+	t.Run("does not nest", func(t *testing.T) {
+		doc, err := ParseDocument("t.html",
+			"{% comment %}{% comment %}hidden{% endcomment %}after")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(doc.Nodes) != 1 {
+			t.Fatalf("got %d nodes %v, want 1", len(doc.Nodes), doc.Nodes)
+		}
+		if txt, ok := doc.Nodes[0].(*ast.Text); !ok || txt.Text != "after" {
+			t.Errorf("node 0 = %#v, want Text %q", doc.Nodes[0], "after")
+		}
+	})
+
+	// A {% block %} buried in a comment is skipped, so its name is free to use
+	// outside the comment (the comment does not register block names).
+	t.Run("does not register block names", func(t *testing.T) {
+		doc, err := ParseDocument("t.html",
+			"{% comment %}{% block title %}{% endblock %}{% endcomment %}{% block title %}Hi{% endblock %}")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(doc.Nodes) != 1 {
+			t.Fatalf("got %d nodes %v, want 1", len(doc.Nodes), doc.Nodes)
+		}
+		if b, ok := doc.Nodes[0].(*ast.Block); !ok || b.Name != "title" {
+			t.Errorf("node 0 = %#v, want Block title", doc.Nodes[0])
+		}
+	})
+}
+
+func TestParseCommentErrors(t *testing.T) {
+	cases := []struct{ name, src, msg string }{
+		{"unterminated", "{% comment %}hi", "unexpected end of file in {% comment %}"},
+		{"unterminated empty", "{% comment %}", "unexpected end of file in {% comment %}"},
+		{"dangling endcomment", "{% endcomment %}", `unexpected tag "endcomment"`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := ParseDocument("t.html", c.src)
+			if err == nil {
+				t.Fatalf("expected error for %q", c.src)
+			}
+			se, ok := err.(*SyntaxError)
+			if !ok {
+				t.Fatalf("error %v is not *SyntaxError", err)
+			}
+			if se.Msg != c.msg {
+				t.Errorf("msg = %q, want %q", se.Msg, c.msg)
+			}
+		})
+	}
+}
+
 func TestParseBlockErrors(t *testing.T) {
 	cases := []struct{ name, src, want string }{
 		{"duplicate", `{% block a %}{% endblock %}{% block a %}{% endblock %}`, `duplicate {% block a %}`},

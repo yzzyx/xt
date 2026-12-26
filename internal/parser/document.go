@@ -131,10 +131,15 @@ func (p *parser) parseBody(root bool, stop map[string]bool, what string) ([]ast.
 				return nil, err
 			}
 			nodes = append(nodes, n)
+		case "comment":
+			err := p.parseComment()
+			if err != nil {
+				return nil, err
+			}
 		case "endblock":
 			// A bare "endblock" with no opener is a stray tag.
 			return nil, p.errorf(p.peekN(1), "unexpected tag %q", name)
-		case "elif", "else", "endif", "empty", "endfor", "endwith":
+		case "elif", "else", "endif", "empty", "endfor", "endwith", "endcomment":
 			return nil, p.errorf(p.peekN(1), "unexpected tag %q", name)
 		default:
 			n, err := p.parseTag(name)
@@ -329,6 +334,37 @@ func (p *parser) parseBlock() (*ast.Block, error) {
 		return nil, err
 	}
 	return node, nil
+}
+
+// parseComment parses "{% comment %}…{% endcomment %}". Everything between the
+// tags is ignored: the body is skipped token by token without being parsed, so
+// it may hold malformed or unbalanced template code — handy for commenting out
+// a work in progress. Comments do not nest; the first "{% endcomment %}" closes
+// the block.
+func (p *parser) parseComment() error {
+	p.next() // ItemTagStart
+	p.next() // ItemIdent "comment"
+	if _, err := p.expect(lexer.ItemTagEnd, `"%}"`); err != nil {
+		return err
+	}
+
+	for {
+		it := p.peek()
+		switch it.Type {
+		case lexer.ItemError:
+			return p.errorf(it, "")
+		case lexer.ItemEOF:
+			return p.errorf(it, "unexpected end of file in {%% comment %%}")
+		case lexer.ItemTagStart:
+			if p.peekN(1).Type == lexer.ItemIdent && p.peekN(1).Val == "endcomment" {
+				p.next() // ItemTagStart
+				p.next() // ItemIdent "endcomment"
+				_, err := p.expect(lexer.ItemTagEnd, `"%}"`)
+				return err
+			}
+		}
+		p.next() // ignore everything else
+	}
 }
 
 // parseInclude parses "{% include \"path\" %}" or
