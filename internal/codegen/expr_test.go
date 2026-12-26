@@ -20,6 +20,12 @@ func TestLowerExpr(t *testing.T) {
 		{"true", "true"},
 		{"false", "false"},
 
+		// Go keywords and nil lower verbatim; "null" is an alias for "nil".
+		{"nil", "nil"},
+		{"null", "nil"},
+		{"Value == nil", "Value == nil"},
+		{"Value != null", "Value != nil"},
+
 		// Access — verbatim member, [...] for maps/slices.
 		{"user.name", "user.name"},
 		{"user.Name", "user.Name"},

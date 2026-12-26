@@ -32,6 +32,16 @@ type Ident struct {
 	Name string
 }
 
+// Keyword is a Go keyword or predeclared identifier used verbatim as a value,
+// such as "nil". It lowers to its Name unchanged and is never treated as a
+// template variable (free variable): no Go struct field can be named a keyword,
+// so this never shadows a real field. The parser accepts "null" as an alias for
+// "nil".
+type Keyword struct {
+	Pos
+	Name string
+}
+
 // Member is field or method access: "X.Name".
 type Member struct {
 	Pos
@@ -112,6 +122,7 @@ func (*IntLit) node()    {}
 func (*FloatLit) node()  {}
 func (*BoolLit) node()   {}
 func (*Ident) node()     {}
+func (*Keyword) node()   {}
 func (*Member) node()    {}
 func (*Index) node()     {}
 func (*Call) node()      {}
@@ -129,6 +140,7 @@ func (*IntLit) expr()    {}
 func (*FloatLit) expr()  {}
 func (*BoolLit) expr()   {}
 func (*Ident) expr()     {}
+func (*Keyword) expr()   {}
 func (*Member) expr()    {}
 func (*Index) expr()     {}
 func (*Call) expr()      {}

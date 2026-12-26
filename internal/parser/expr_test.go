@@ -67,6 +67,53 @@ func TestParseExprPrecedence(t *testing.T) {
 	}
 }
 
+// A bare Go keyword or "nil" parses to an *ast.Keyword (lowered verbatim),
+// while an ordinary name parses to an *ast.Ident. "null" is an alias for "nil".
+func TestParseKeyword(t *testing.T) {
+	keyword := func(src, wantName string) func(*testing.T) {
+		return func(t *testing.T) {
+			e, err := parseExpr(src)
+			if err != nil {
+				t.Fatalf("parseExpr(%q): %v", src, err)
+			}
+			kw, ok := e.(*ast.Keyword)
+			if !ok {
+				t.Fatalf("parseExpr(%q) = %#v, want *ast.Keyword", src, e)
+			}
+			if kw.Name != wantName {
+				t.Errorf("parseExpr(%q).Name = %q, want %q", src, kw.Name, wantName)
+			}
+		}
+	}
+	t.Run("nil", keyword("nil", "nil"))
+	t.Run("null aliases nil", keyword("null", "nil"))
+	t.Run("map keyword", keyword("map", "map"))
+	t.Run("func keyword", keyword("func", "func"))
+
+	t.Run("ordinary name is an Ident", func(t *testing.T) {
+		e, err := parseExpr("Value")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := e.(*ast.Ident); !ok {
+			t.Fatalf("parseExpr(%q) = %#v, want *ast.Ident", "Value", e)
+		}
+	})
+
+	// In an expression, nil/null lower verbatim (null canonicalizes to nil).
+	t.Run("in comparison", func(t *testing.T) {
+		for _, src := range []string{"Value == nil", "Value == null"} {
+			e, err := parseExpr(src)
+			if err != nil {
+				t.Fatalf("parseExpr(%q): %v", src, err)
+			}
+			if got, want := ast.String(e), "Value == nil"; got != want {
+				t.Errorf("parse %q => %q, want %q", src, got, want)
+			}
+		}
+	})
+}
+
 func TestParseExprErrors(t *testing.T) {
 	tests := []string{
 		"a +",      // missing right operand

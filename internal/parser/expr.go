@@ -318,6 +318,10 @@ func (p *parser) parseOperand() (ast.Expr, error) {
 			}
 			return &ast.Range{Pos: pos(kw), Args: args}, nil
 		}
+		if name, ok := goKeyword(it.Val); ok {
+			p.next()
+			return &ast.Keyword{Pos: pos(it), Name: name}, nil
+		}
 		p.next()
 		return &ast.Ident{Pos: pos(it), Name: it.Val}, nil
 	}
@@ -348,6 +352,52 @@ func (p *parser) parseArgs(close lexer.ItemType, closeDesc string) ([]ast.Expr, 
 		return nil, err
 	}
 	return args, nil
+}
+
+// goKeywords maps a bare identifier that is a Go keyword, or the predeclared
+// "nil", to the text it lowers to verbatim. Such a name is emitted into the
+// generated code unchanged and is never collected as a template variable; no Go
+// struct field can be named a keyword, so this never shadows a real field.
+// "null" is accepted as an alias for "nil". ("true"/"false" and the word
+// operators and/or/not/in are separate lexer tokens and never reach here.)
+var goKeywords = map[string]struct{}{
+	"break":       {},
+	"case":        {},
+	"chan":        {},
+	"const":       {},
+	"continue":    {},
+	"default":     {},
+	"defer":       {},
+	"else":        {},
+	"fallthrough": {},
+	"for":         {},
+	"func":        {},
+	"go":          {},
+	"goto":        {},
+	"if":          {},
+	"import":      {},
+	"interface":   {},
+	"map":         {},
+	"package":     {},
+	"range":       {},
+	"return":      {},
+	"select":      {},
+	"struct":      {},
+	"switch":      {},
+	"type":        {},
+	"var":         {},
+	"nil":         {},
+	"null":        {},
+}
+
+// goKeyword reports whether name is a Go keyword or predeclared "nil" (or its
+// "null" alias), returning the verbatim text it lowers to.
+func goKeyword(name string) (string, bool) {
+	_, ok := goKeywords[name]
+	if ok && name == "null" {
+		return "nil", ok
+	}
+	return name, ok
 }
 
 func compareOp(t lexer.ItemType) (ast.BinaryOp, bool) {

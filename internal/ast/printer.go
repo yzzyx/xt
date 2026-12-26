@@ -154,6 +154,8 @@ func (p *printer) expr(e Expr) {
 		p.b.WriteString(strconv.FormatBool(e.Value))
 	case *Ident:
 		p.b.WriteString(e.Name)
+	case *Keyword:
+		p.b.WriteString(e.Name)
 	case *Member:
 		p.operand(e.X)
 		p.b.WriteString(".")

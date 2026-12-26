@@ -75,6 +75,13 @@ func TestFreeVars(t *testing.T) {
 			src:  `{{ 1 + 2 }}{{ "s" }}{{ true }}`,
 			want: []string{},
 		},
+		{
+			// Go keywords and nil (with its null alias) are emitted verbatim,
+			// never collected as receiver fields.
+			name: "keywords and nil are not free vars",
+			src:  `{% if Value == nil %}{{ Other }}{% endif %}{% if X != null %}{% endif %}`,
+			want: []string{"Other", "Value", "X"},
+		},
 	}
 
 	for _, c := range cases {

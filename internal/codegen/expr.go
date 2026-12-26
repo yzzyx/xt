@@ -41,6 +41,8 @@ func LowerExpr(e ast.Expr) (string, error) {
 		return strconv.FormatBool(e.Value), nil
 	case *ast.Ident:
 		return e.Name, nil
+	case *ast.Keyword:
+		return e.Name, nil
 
 	case *ast.Member:
 		x, err := LowerExpr(e.X)
