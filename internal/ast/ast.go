@@ -106,6 +106,12 @@ type Extends struct {
 	Source Expr
 }
 
+type Import struct {
+	Pos
+	Path string
+	Name string
+}
+
 // Block is "{% block Name %}…{% endblock %}".
 type Block struct {
 	Pos
@@ -131,6 +137,7 @@ func (*For) node()     {}
 func (*With) node()    {}
 func (*Include) node() {}
 func (*Extends) node() {}
+func (*Import) node()  {}
 func (*Block) node()   {}
 func (*Tag) node()     {}
 

@@ -360,6 +360,24 @@ func TestParseExtendsErrors(t *testing.T) {
 	}
 }
 
+func TestParseImport(t *testing.T) {
+	doc, err := ParseDocument("child.html",
+		`{% import "github.com/yzzyx/xt" %}{% import "strings" %}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Imports) != 2 {
+		t.Fatalf("Expected 2 imports, got %d", len(doc.Imports))
+	}
+
+	if doc.Imports[0].Path != "github.com/yzzyx/xt" {
+		t.Fatalf("Expected import argument to be 'github.com/yzzyx/xt', got %s", doc.Imports[0].Path)
+	}
+	if doc.Imports[1].Path != "strings" {
+		t.Fatalf("Expected import argument to be 'strings', got %s", doc.Imports[0].Path)
+	}
+}
+
 func TestParseIncludeErrors(t *testing.T) {
 	cases := []struct {
 		name string

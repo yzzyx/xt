@@ -20,6 +20,9 @@ type Document struct {
 	// and whose blocks override the base chain. The node also appears in
 	// Nodes. A template may declare at most one.
 	Extends *ast.Extends
+
+	// Imports lists any imports defined in the document
+	Imports []ast.Import
 }
 
 // ParseDocument parses a whole template file. name is the source name (its
@@ -127,6 +130,12 @@ func (p *parser) parseBody(root bool, stop map[string]bool, what string) ([]ast.
 			nodes = append(nodes, n)
 		case "extends":
 			n, err := p.parseExtends()
+			if err != nil {
+				return nil, err
+			}
+			nodes = append(nodes, n)
+		case "import":
+			n, err := p.parseImport()
 			if err != nil {
 				return nil, err
 			}
@@ -437,6 +446,52 @@ func (p *parser) parseExtends() (*ast.Extends, error) {
 	}
 	p.doc.Extends = node
 	return node, nil
+}
+
+// parseImport parses "{% import ["alias"] <"pkg"> %}" into an Import node and records
+// it on the document. The pkg is a string literal naming the package to import.
+// An optional "alias" can be supplied for specifying an import alias.
+// {% import %} tags are only allowed on the root of the document
+func (p *parser) parseImport() (*ast.Import, error) {
+	start := p.next() // ItemTagStart
+	p.next()          // ItemIdent "import"
+
+	node := ast.Import{
+		Pos: pos(start),
+	}
+
+	var args []string
+	for {
+		n := p.peek()
+		if n.Type == lexer.ItemTagEnd {
+			break
+		}
+
+		if n.Type != lexer.ItemString {
+			return nil, p.errorf(n, "expected import string literal")
+		}
+		p.next()
+		args = append(args, n.Val)
+	}
+
+	_, err := p.expect(lexer.ItemTagEnd, `"%}"`)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(args) > 2 {
+		return nil, p.errorf(start, "expected one or two arguments, got %d", len(args))
+	}
+
+	if len(args) == 1 {
+		node.Path = args[0]
+	} else if len(args) == 2 {
+		node.Name = args[0]
+		node.Path = args[1]
+	}
+
+	p.doc.Imports = append(p.doc.Imports, node)
+	return &node, nil
 }
 
 // parseTag parses a custom tag (any tag name that is not a builtin). It lowers

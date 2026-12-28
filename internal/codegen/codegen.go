@@ -111,6 +111,14 @@ func GenerateWith(doc *parser.Document, pkg string, resolve Resolver) (src []byt
 	if used {
 		fmt.Fprintf(&b, "\tescape %q\n", escapeImport)
 	}
+	for _, imp := range doc.Imports {
+		lineDirective(&b, doc.Name, imp.Position().Line)
+		if imp.Name != "" {
+			fmt.Fprintf(&b, "\t%s %q", imp.Name, imp.Path)
+		} else {
+			fmt.Fprintf(&b, "\t%q", imp.Path)
+		}
+	}
 	b.WriteString(")\n\n")
 	b.WriteString(body.String())
 

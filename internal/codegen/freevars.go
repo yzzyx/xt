@@ -63,7 +63,7 @@ func collectNode(n ast.Node, bound, free map[string]bool) {
 		for _, a := range n.Args {
 			collectExpr(a.Value, bound, free)
 		}
-	case *ast.Extends:
+	case *ast.Extends, *ast.Import:
 		// Source is a string literal; nothing to collect.
 	case *ast.Block:
 		collectNodes(n.Body, bound, free)
