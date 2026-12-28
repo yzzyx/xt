@@ -1017,10 +1017,10 @@ func TestGenerateTag(t *testing.T) {
 	for _, want := range []string{
 		"if err := TagGreet(ctx, w, nil, name); err != nil {",
 		"if err := TagWrap(ctx, w, nil, 1, func(w *xt.Writer) error {",
-		"namedArgs_1 := xt.NamedArgs([]xt.NamedArg{",
+		"if err := TagNamedTag(ctx, w, xt.NamedArgs([]xt.NamedArg{",
 		`{Name: "n1", Value: "named-arg-1"},`,
 		`{Name: "n2", Value: 123},`,
-		`if err := TagNamedTag(ctx, w, namedArgs_1, "pos"); err != nil {`,
+		`}), "pos"); err != nil {`,
 		"}); err != nil {",
 	} {
 		if !bytes.Contains(got, []byte(want)) {

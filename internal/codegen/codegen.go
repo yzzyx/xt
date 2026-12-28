@@ -773,8 +773,6 @@ func emitInclude(b *strings.Builder, name string, n *ast.Include, ctx escape.Con
 	return ctx, nil
 }
 
-var __namedArgsCnt = 1
-
 // emitTag writes a custom tag as a call to the Go function the author defines
 // beside the generated code: Tag<Name>(ctx, w, args…). A block tag passes its
 // body as a func(w *xt.Writer) error closure, which the tag may run zero, one
@@ -803,12 +801,11 @@ func emitTag(b *strings.Builder, name string, n *ast.Tag, ctx escape.Context, us
 	}
 	lineDirective(b, name, n.Position().Line)
 
-	// We either pass named arguments as nil or as a typed list of named arguments
+	// We either pass named arguments as nil or as a typed list built inline in the
+	// call. Inlining the literal means there is no temporary to name, so no scheme
+	// is needed to keep names unique across tags in a function.
 	if len(namedArgs) > 0 {
-		nargs := fmt.Sprintf("namedArgs_%d", __namedArgsCnt)
-		__namedArgsCnt++
-		fmt.Fprintf(b, "%s := xt.NamedArgs([]xt.NamedArg{\n%s,\n})\n", nargs, strings.Join(namedArgs, ",\n"))
-		args = append(args, nargs)
+		args = append(args, fmt.Sprintf("xt.NamedArgs([]xt.NamedArg{\n%s,\n})", strings.Join(namedArgs, ",\n")))
 	} else {
 		args = append(args, "nil")
 	}
