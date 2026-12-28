@@ -54,8 +54,8 @@ func TestRunGeneratesAndBuilds(t *testing.T) {
 
 	files := map[string]string{
 		"base.html":     `<title>{% block title %}Base{% endblock %}</title><body>{% block body %}{% endblock %}</body>`,
-		"child.html":    `{% extends "base.html" %}{% block title %}Hi {{ name }}{% endblock %}`,
-		"hello.html":    `Hello {{ who }}`,
+		"child.html":    `{% extends "base.html" %}{% block title %}Hi {{ .name }}{% endblock %}`,
+		"hello.html":    `Hello {{ .who }}`,
 		"sub/test.html": "This is in a subfolder",
 		"123.html":      `nope`, // "123HTML" is not a valid Go identifier
 	}

@@ -40,6 +40,9 @@ func LowerExpr(e ast.Expr) (string, error) {
 	case *ast.BoolLit:
 		return strconv.FormatBool(e.Value), nil
 	case *ast.Ident:
+		if strings.HasPrefix(e.Name, ".") {
+			return receiverName + e.Name, nil
+		}
 		return e.Name, nil
 	case *ast.Keyword:
 		return e.Name, nil

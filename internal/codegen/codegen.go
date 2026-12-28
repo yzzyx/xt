@@ -23,6 +23,7 @@ import (
 const (
 	runtimeImport = "github.com/yzzyx/xt"
 	escapeImport  = "github.com/yzzyx/xt/escape"
+	receiverName  = "t"
 )
 
 // Resolver reads a referenced template (an extends base, or a chain of them) and
@@ -81,25 +82,19 @@ func GenerateWith(doc *parser.Document, pkg string, resolve Resolver) (src []byt
 	//
 	// Templates with neither "extends"-tag or top-level "block"-tags
 	// compiles to plain Stream/Write/Render methods on the user's struct.
-	var vars []string
 	var parentType string
 
 	switch {
 	case doc.Extends != nil:
-		parentType, vars, err = emitChild(&body, doc, &used, resolve)
-		if err != nil {
-			return nil, TypeInfo{}, err
-		}
+		parentType, err = emitChild(&body, doc, &used, resolve)
 	case hasTopLevelBlocks(doc.Nodes):
-		vars, err = emitBase(&body, doc, &used, resolve)
-		if err != nil {
-			return nil, TypeInfo{}, err
-		}
+		err = emitBase(&body, doc, &used, resolve)
 	default:
-		vars, err = emitStream(&body, doc, &used)
-		if err != nil {
-			return nil, TypeInfo{}, err
-		}
+		err = emitStream(&body, doc, &used)
+	}
+
+	if err != nil {
+		return nil, TypeInfo{}, err
 	}
 
 	var b strings.Builder
@@ -128,7 +123,7 @@ func GenerateWith(doc *parser.Document, pkg string, resolve Resolver) (src []byt
 	}
 
 	typeName, _ := parser.TypeName(doc.Name, "_")
-	return src, TypeInfo{Name: typeName, Parent: parentType, Vars: vars}, nil
+	return src, TypeInfo{Name: typeName, Parent: parentType}, nil
 }
 
 // entryKind maps a template path's extension to the escape entry kind: "css"
@@ -151,31 +146,26 @@ func lineDirective(b *strings.Builder, name string, line int) {
 }
 
 // emitStream writes the Stream/Write/Render methods a non-inheritance template compiles to.
-func emitStream(b *strings.Builder, doc *parser.Document, used *bool) ([]string, error) {
+func emitStream(b *strings.Builder, doc *parser.Document, used *bool) error {
 	typeName, ok := parser.TypeName(doc.Name, "_")
 	if !ok {
-		return nil, &parser.SyntaxError{
+		return &parser.SyntaxError{
 			Name: doc.Name, Line: 1, Col: 1,
 			Msg: fmt.Sprintf("codegen: cannot derive a Go type name from template path %q", doc.Name),
 		}
 	}
 
 	fmt.Fprintf(b, "func (t *%s) Stream(ctx context.Context, w *xt.Writer, overrides ...any) error {\n", typeName)
-	// We want to be able to access variables as {{ Name }} instead of {{ t.Name }},
-	// so we'll create local copies of the struct fields.
-	vars := freeVars(doc.Nodes)
-	for _, v := range vars {
-		fmt.Fprintf(b, "%s := t.%s\n_ = %s\n", v, v, v)
-	}
+
 	escapeCtx := escape.Start(entryKind(doc.Name))
 	_, err := emitNodes(b, doc.Name, doc.Nodes, escapeCtx, used, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	b.WriteString("\treturn w.Err()\n}\n\n")
 
 	emitWrappers(b, typeName)
-	return vars, nil
+	return nil
 }
 
 // emitWrappers writes the Write and Render convenience methods for typeName,
@@ -244,9 +234,7 @@ type blockSite struct {
 //     ctx (the context at the block's site). overrides is threaded through so a
 //     future nested {% block %} can dispatch too.
 //
-// Each free variable of the block body is shimmed to a receiver field
-// ("x := t.x; _ = x") so the existing bare-name lowering resolves against the
-// user's struct. emitBlock returns the context the default body leaves, which is
+// emitBlock returns the context the default body leaves, which is
 // where Stream continues; the body is chosen at runtime, so every override must
 // end in that same context.
 func (bg *blockGen) emitBlock(b *strings.Builder, name string, n *ast.Block, ctx escape.Context) (escape.Context, error) {
@@ -262,9 +250,7 @@ func (bg *blockGen) emitBlock(b *strings.Builder, name string, n *ast.Block, ctx
 
 	m := &bg.methods
 	fmt.Fprintf(m, "func (t *%s) %s(ctx context.Context, w *xt.Writer, overrides ...any) error {\n", bg.typeName, method)
-	for _, v := range freeVars(n.Body) {
-		fmt.Fprintf(m, "%s := t.%s\n_ = %s\n", v, v, v)
-	}
+
 	end, err := emitNodes(m, name, n.Body, ctx, bg.used, nil)
 	if err != nil {
 		return ctx, err
@@ -280,10 +266,10 @@ func (bg *blockGen) emitBlock(b *strings.Builder, name string, n *ast.Block, ctx
 // emitBase writes a base template (one with top-level {% block %}s) with
 // Stream()-method and Block<name>()-methods for each block, defining the
 // default contents of a block.
-func emitBase(b *strings.Builder, doc *parser.Document, used *bool, resolve Resolver) ([]string, error) {
+func emitBase(b *strings.Builder, doc *parser.Document, used *bool, resolve Resolver) error {
 	typeName, ok := parser.TypeName(doc.Name, "_")
 	if !ok {
-		return nil, &parser.SyntaxError{
+		return &parser.SyntaxError{
 			Name: doc.Name, Line: 1, Col: 1,
 			Msg: fmt.Sprintf("codegen: cannot derive a Go type name from template path %q", doc.Name),
 		}
@@ -295,19 +281,16 @@ func emitBase(b *strings.Builder, doc *parser.Document, used *bool, resolve Reso
 	// (block bodies live in their own methods).
 	var stream strings.Builder
 	fmt.Fprintf(&stream, "func (t *%s) Stream(ctx context.Context, w *xt.Writer, overrides ...any) error {\n", typeName)
-	vars := surroundingFreeVars(doc.Nodes)
-	for _, v := range vars {
-		fmt.Fprintf(&stream, "%s := t.%s\n_ = %s\n", v, v, v)
-	}
+
 	if _, err := emitNodes(&stream, doc.Name, doc.Nodes, escape.Start(entryKind(doc.Name)), used, bg); err != nil {
-		return nil, err
+		return err
 	}
 	stream.WriteString("return w.Err()\n}\n\n")
 
 	b.WriteString(stream.String())
 	b.WriteString(bg.methods.String())
 	emitWrappers(b, typeName)
-	return vars, nil
+	return nil
 }
 
 // surroundingFreeVars returns the free variables of a base template's
@@ -328,10 +311,10 @@ func surroundingFreeVars(nodes []ast.Node) []string {
 // emitChild writes a child template (one with "{% extends %}") with
 // Stream()-method and Block<name>()-methods for each block, defining the
 // overriding contents of a block.
-func emitChild(b *strings.Builder, doc *parser.Document, used *bool, resolve Resolver) (parentType string, vars []string, err error) {
+func emitChild(b *strings.Builder, doc *parser.Document, used *bool, resolve Resolver) (parentType string, err error) {
 	typeName, ok := parser.TypeName(doc.Name, "_")
 	if !ok {
-		return "", nil, &parser.SyntaxError{
+		return "", &parser.SyntaxError{
 			Name: doc.Name, Line: 1, Col: 1,
 			Msg: fmt.Sprintf("codegen: cannot derive a Go type name from template path %q", doc.Name),
 		}
@@ -340,14 +323,14 @@ func emitChild(b *strings.Builder, doc *parser.Document, used *bool, resolve Res
 	src, ok := doc.Extends.Source.(*ast.StringLit)
 	if !ok {
 		p := doc.Extends.Position()
-		return "", nil, &parser.SyntaxError{
+		return "", &parser.SyntaxError{
 			Name: doc.Name, Line: p.Line, Col: p.Col,
 			Msg: "codegen: extends source must be a string literal",
 		}
 	}
 	parentType, ok = parser.TypeName(src.Value, "_")
 	if !ok {
-		return "", nil, &parser.SyntaxError{
+		return "", &parser.SyntaxError{
 			Name: doc.Name, Line: doc.Extends.Line, Col: doc.Extends.Col,
 			Msg: fmt.Sprintf("codegen: cannot derive a Go type name from base template path %q", src.Value),
 		}
@@ -356,7 +339,7 @@ func emitChild(b *strings.Builder, doc *parser.Document, used *bool, resolve Res
 	// Resolve the base chain for each block's site context, so we can reject an
 	// override that names no real block and escape each body where it lands.
 	if resolve == nil {
-		return "", nil, &parser.SyntaxError{
+		return "", &parser.SyntaxError{
 			Name: doc.Name, Line: doc.Extends.Line, Col: doc.Extends.Col,
 			Msg: fmt.Sprintf("codegen: template extends %q but no resolver was supplied; use GenerateWith", src.Value),
 		}
@@ -367,9 +350,9 @@ func emitChild(b *strings.Builder, doc *parser.Document, used *bool, resolve Res
 		// in the base) already points at the right source; pass it through.
 		// Otherwise (e.g. the base file is missing) locate it at this reference.
 		if _, ok := err.(*parser.SyntaxError); ok {
-			return "", nil, err
+			return "", err
 		}
-		return "", nil, &parser.SyntaxError{
+		return "", &parser.SyntaxError{
 			Name: doc.Name, Line: doc.Extends.Line, Col: doc.Extends.Col,
 			Msg: fmt.Sprintf("codegen: resolving base %q: %v", src.Value, err),
 		}
@@ -389,7 +372,7 @@ func emitChild(b *strings.Builder, doc *parser.Document, used *bool, resolve Res
 		}
 		site, ok := sites[blk.Name]
 		if !ok {
-			return "", nil, &parser.SyntaxError{
+			return "", &parser.SyntaxError{
 				Name: doc.Name, Line: blk.Line, Col: blk.Col,
 				Msg: fmt.Sprintf("codegen: {%% block %s %%} overrides no block in base %q", blk.Name, src.Value),
 			}
@@ -397,17 +380,12 @@ func emitChild(b *strings.Builder, doc *parser.Document, used *bool, resolve Res
 		method := parser.BlockName(blk.Name)
 		fmt.Fprintf(b, "func (t *%s) %s(ctx context.Context, w *xt.Writer, overrides ...any) error {\n", typeName, method)
 
-		blockVars := freeVars(blk.Body)
-		vars = append(vars, blockVars...)
-		for _, v := range blockVars {
-			fmt.Fprintf(b, "%s := t.%s\n_ = %s\n", v, v, v)
-		}
 		end, err := emitNodes(b, doc.Name, blk.Body, site.start, used, nil)
 		if err != nil {
-			return "", nil, err
+			return "", err
 		}
 		if !end.Equal(site.end) {
-			return "", nil, &parser.SyntaxError{
+			return "", &parser.SyntaxError{
 				Name: doc.Name, Line: blk.Line, Col: blk.Col,
 				Msg: fmt.Sprintf("codegen: {%% block %s %%} override must leave the escaping context the base block leaves (base ends in %v, override ends in %v)", blk.Name, site.end, end),
 			}
@@ -415,19 +393,8 @@ func emitChild(b *strings.Builder, doc *parser.Document, used *bool, resolve Res
 		b.WriteString("return w.Err()\n}\n\n")
 	}
 
-	// Remove duplicate entries from childvars
-	for k := 0; k < len(vars); k++ {
-		for j := k + 1; j < len(vars); j++ {
-			if vars[j] == vars[k] {
-				vars = append(vars[:j], vars[j+1:]...)
-				j--
-				continue
-			}
-		}
-	}
-
 	emitWrappers(b, typeName)
-	return parentType, vars, nil
+	return parentType, nil
 }
 
 // rootBlockSites resolves the template at path, follows its {% extends %} chain

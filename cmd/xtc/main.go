@@ -40,13 +40,10 @@ import (
 
 // options holds the resolved command-line configuration.
 type options struct {
-	pkg           string
-	blockTags     []string
-	out           string
-	verbose       bool
-	generateTypes bool
-	force         bool
-	update        bool
+	pkg       string
+	blockTags []string
+	out       string
+	verbose   bool
 }
 
 func main() {
@@ -57,9 +54,6 @@ func main() {
 	fset.StringVar(&opt.pkg, "package", opt.pkg, "go package name for generated files")
 	fset.StringVar(&opt.out, "o", "", "output directory (default is the same as <dir>)")
 	fset.BoolVar(&opt.verbose, "v", false, "verbose output")
-	fset.BoolVar(&opt.generateTypes, "types", false, "write type definition to 'types.go'")
-	fset.BoolVar(&opt.force, "f", false, "force writing of types file (overwrite existing)")
-	fset.BoolVar(&opt.update, "update", false, "merge new template variables into an existing types.go, keeping user edits (requires -types)")
 	fset.Var(&blockTags, "block-tag", "name of a custom block tag with an end tag (repeatable)")
 	fset.Usage = func() {
 		fmt.Fprintf(os.Stderr, "usage: xtc [flags] <dir>\n\n")
@@ -72,10 +66,6 @@ func main() {
 	}
 	if fset.NArg() != 1 {
 		fset.Usage()
-		os.Exit(2)
-	}
-	if opt.update && !opt.generateTypes {
-		fmt.Fprintln(os.Stderr, "xtc: -update requires -types")
 		os.Exit(2)
 	}
 	opt.blockTags = blockTags
@@ -109,8 +99,6 @@ func run(dir string, opt options, warn io.Writer) error {
 		outDir = opt.out
 	}
 
-	var infos []codegen.TypeInfo
-
 	replacer := strings.NewReplacer(string([]rune{filepath.Separator}), "__")
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -138,13 +126,9 @@ func run(dir string, opt options, warn io.Writer) error {
 		if err != nil {
 			return err
 		}
-		gen, info, err := codegen.GenerateWith(doc, opt.pkg, ld.resolve)
+		gen, _, err := codegen.GenerateWith(doc, opt.pkg, ld.resolve)
 		if err != nil {
 			return err
-		}
-
-		if opt.generateTypes {
-			infos = append(infos, info)
 		}
 
 		fname := strings.ToLower(replacer.Replace(rel))
@@ -154,66 +138,7 @@ func run(dir string, opt options, warn io.Writer) error {
 	if err != nil {
 		return err
 	}
-
-	if opt.generateTypes {
-		path := filepath.Join(outDir, "types.go")
-
-		// -update merges into an existing file, preserving user edits; it
-		// implies writing even though the file is already there. Without an
-		// existing file there is nothing to merge, so it falls back to a
-		// normal write.
-		st, statErr := os.Stat(path)
-		if statErr != nil && !os.IsNotExist(statErr) {
-			return fmt.Errorf("could not stat file %s: %v", path, statErr)
-		}
-		if opt.update && statErr == nil && !st.IsDir() {
-			merged, err := updateTypesFile(path, infos, warn)
-			if err != nil {
-				return err
-			}
-			return os.WriteFile(path, merged, 0o644)
-		}
-
-		fresh, err := renderTypesFile(opt.pkg, infos)
-		if err != nil {
-			return err
-		}
-		fd, err := openFile(path, opt.force)
-		if err != nil {
-			return err
-		}
-		if fd != nil {
-			fd.Write(fresh)
-			fd.Close()
-		}
-	}
-
 	return nil
-}
-
-func openFile(fname string, force bool) (*os.File, error) {
-	var exists bool
-	st, err := os.Stat(fname)
-	if err != nil {
-		if !os.IsNotExist(err) {
-			return nil, fmt.Errorf("could not stat file %s: %v", fname, err)
-		}
-	} else {
-		exists = true
-		if st.IsDir() {
-			return nil, fmt.Errorf("cannot write to %s - it's a directory", fname)
-		}
-	}
-	if exists && !force {
-		return nil, nil
-	}
-
-	f, err := os.OpenFile(fname, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
-	if err != nil {
-		return nil, err
-	}
-
-	return f, nil
 }
 
 // loader reads and parses templates under root, caching by their root-relative

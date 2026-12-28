@@ -269,6 +269,8 @@ func (p *parser) parseFilterArg() (ast.Expr, error) {
 }
 
 func (p *parser) parseOperand() (ast.Expr, error) {
+	dotPrefix := false
+
 	it := p.peek()
 	switch it.Type {
 	case lexer.ItemLparen:
@@ -308,8 +310,17 @@ func (p *parser) parseOperand() (ast.Expr, error) {
 	case lexer.ItemBool:
 		p.next()
 		return &ast.BoolLit{Pos: pos(it), Value: it.Val == "true"}, nil
+	case lexer.ItemDot:
+		next := p.peekN(1)
+		if next.Type != lexer.ItemIdent {
+			break
+		}
+		p.next()
+		it = next
+		dotPrefix = true
+		fallthrough
 	case lexer.ItemIdent:
-		if it.Val == "range" && p.peekN(1).Type == lexer.ItemLparen {
+		if !dotPrefix && it.Val == "range" && p.peekN(1).Type == lexer.ItemLparen {
 			kw := p.next()
 			p.next() // "("
 			args, err := p.parseArgs(lexer.ItemRparen, "')'")
@@ -318,12 +329,17 @@ func (p *parser) parseOperand() (ast.Expr, error) {
 			}
 			return &ast.Range{Pos: pos(kw), Args: args}, nil
 		}
+		prefix := ""
+		if dotPrefix {
+			prefix = "."
+		}
+
 		if name, ok := goKeyword(it.Val); ok {
 			p.next()
-			return &ast.Keyword{Pos: pos(it), Name: name}, nil
+			return &ast.Keyword{Pos: pos(it), Name: prefix + name}, nil
 		}
 		p.next()
-		return &ast.Ident{Pos: pos(it), Name: it.Val}, nil
+		return &ast.Ident{Pos: pos(it), Name: prefix + it.Val}, nil
 	}
 	return nil, p.errorf(it, "expected an expression")
 }

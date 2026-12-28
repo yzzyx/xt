@@ -96,8 +96,7 @@ func TestGenerateOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"x := t.x",                       // free-var shim resolves x to the receiver field
-		"w.N().S(escape.HTMLEscaper(x))", // context-escaped write of the lowered expression
+		"w.N().S(escape.HTMLEscaper(x))",                      // context-escaped write of the lowered expression
 		"//line out.html:1\n\tw.N().S(escape.HTMLEscaper(x))", // cites the template at the output site
 	} {
 		if !bytes.Contains(got, []byte(want)) {
@@ -267,7 +266,7 @@ func TestGenerateIfRuns(t *testing.T) {
 	}
 
 	doc, err := parser.ParseDocument("branch.html",
-		"{% if n > 0 %}pos{% elif n == 0 %}zero{% else %}neg{% endif %}\n")
+		"{% if .n > 0 %}pos{% elif .n == 0 %}zero{% else %}neg{% endif %}\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,7 +366,7 @@ func TestGenerateForRuns(t *testing.T) {
 	}
 
 	src := "" +
-		"{% for x in items %}{{ forloop.Counter }}{{ x }}" +
+		"{% for x in .items %}{{ forloop.Counter }}{{ x }}" +
 		"{% if forloop.First %}<{% endif %}{% if forloop.Last %}>{% endif %};" +
 		"{% empty %}EMPTY{% endfor %}"
 	doc, err := parser.ParseDocument("loop.html", src)
@@ -453,7 +452,7 @@ func TestGenerateWithRuns(t *testing.T) {
 	}
 
 	doc, err := parser.ParseDocument("with.html",
-		"{% with a = n + 1 b = a * 2 %}{{ a }},{{ b }}{% endwith %}")
+		"{% with a = .n + 1 b = a * 2 %}{{ a }},{{ b }}{% endwith %}")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -537,7 +536,7 @@ func TestGenerateIncludeRuns(t *testing.T) {
 		t.Skip("go toolchain not available")
 	}
 
-	partial, err := parser.ParseDocument("greeting.html", "Hi {{ name }}!")
+	partial, err := parser.ParseDocument("greeting.html", "Hi {{ .name }}!")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -720,7 +719,7 @@ func TestGenerateContextEscapersRun(t *testing.T) {
 	}
 
 	doc, err := parser.ParseDocument("link.html",
-		`<a href="{{ u }}">{{ name }}</a>`)
+		`<a href="{{ .u }}">{{ .name }}</a>`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -818,7 +817,7 @@ func TestGenerateSafeRun(t *testing.T) {
 	}
 
 	doc, err := parser.ParseDocument("safe.html",
-		`<p>{{ x }}|{{ x|safe }}</p><script>var d = {{ data }};</script>`)
+		`<p>{{ .x }}|{{ .x|safe }}</p><script>var d = {{ .data }};</script>`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -884,7 +883,7 @@ func TestGenerateMarkerArgRun(t *testing.T) {
 	}
 
 	doc, err := parser.ParseDocument("marker.html",
-		`<p>{{ c }}</p>`)
+		`<p>{{ .c }}</p>`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -946,7 +945,7 @@ func TestGenerateOutputEscapes(t *testing.T) {
 		t.Skip("go toolchain not available")
 	}
 
-	doc, err := parser.ParseDocument("escape.html", "<p>{{ name }}</p>")
+	doc, err := parser.ParseDocument("escape.html", "<p>{{ .name }}</p>")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1041,10 +1040,10 @@ func TestGenerateTagRuns(t *testing.T) {
 	}
 
 	doc, err := parser.ParseDocument("tags.html",
-		`{% greet name %}
-{% wrap %}[{{ name }}]{% endwrap %}
-{% named_tag n1=name %}
-{% named_tag n1=name n2=123 %}`, "wrap")
+		`{% greet .name %}
+{% wrap %}[{{ .name }}]{% endwrap %}
+{% named_tag n1=.name %}
+{% named_tag n1=.name n2=123 %}`, "wrap")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1156,7 +1155,7 @@ func TestGenerateFilterRuns(t *testing.T) {
 	// {{ name|shout }} -> FilterShout(name); {{ name|repeat:2|shout }} ->
 	// FilterShout(FilterRepeat(name, 2)).
 	doc, err := parser.ParseDocument("f.html",
-		"{{ name|shout }} {{ name|repeat:2|shout }}")
+		"{{ .name|shout }} {{ .name|repeat:2|shout }}")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1258,7 +1257,7 @@ func TestGenerateBuiltinFiltersRun(t *testing.T) {
 	}
 
 	doc, err := parser.ParseDocument("filt.html",
-		`<p>{{ xs|length }}:{{ xs|join:"-" }}</p>`)
+		`<p>{{ .xs|length }}:{{ .xs|join:"-" }}</p>`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1326,7 +1325,6 @@ func TestGenerateBaseBlocks(t *testing.T) {
 
 	for _, want := range []string{
 		"func (t *BaseHTML) Stream(ctx context.Context, w *xt.Writer, overrides ...any) error {",
-		"user := t.user", // surrounding free-var shim
 		"BlockTitle(context.Context, *xt.Writer, ...any) error", // dispatch anon interface
 		"__b.BlockTitle(ctx, w, overrides...)",                  // override branch
 		"t.BlockTitle(ctx, w, overrides...)",                    // default fallback
@@ -1372,7 +1370,7 @@ func TestGenerateBaseRun(t *testing.T) {
 	}
 
 	doc, err := parser.ParseDocument("base.html",
-		`<title>{% block title %}Hi {{ name }}{% endblock %}</title><body>{% block body %}{% endblock %}</body>`)
+		`<title>{% block title %}Hi {{ .name }}{% endblock %}</title><body>{% block body %}{% endblock %}</body>`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1465,7 +1463,6 @@ func TestGenerateChildBlocks(t *testing.T) {
 		"overrides = append(overrides, t)",
 		"return t.BaseHTML.Stream(ctx, w, overrides...)",
 		"func (t *ChildHTML) BlockTitle(ctx context.Context, w *xt.Writer, overrides ...any) error {",
-		"name := t.name", // block-body free-var shim
 		"func (t *ChildHTML) Write(ctx context.Context, w io.Writer) error {",
 		"func (t *ChildHTML) Render(ctx context.Context) (string, error) {",
 	} {
@@ -1520,7 +1517,7 @@ func TestGenerateChildRun(t *testing.T) {
 	resolve := mapResolver(map[string]string{"base.html": baseSrc})
 
 	childDoc, err := parser.ParseDocument("child.html",
-		`{% extends "base.html" %}{% block title %}Hi {{ name }}{% endblock %}`)
+		`{% extends "base.html" %}{% block title %}Hi {{ .name }}{% endblock %}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1648,11 +1645,11 @@ func TestGenerateXSS(t *testing.T) {
 	}
 
 	const src = `` +
-		`<a title="{{ attr }}">a</a>` +
-		`<script>var s = "{{ js }}";</script>` +
-		`<a href="{{ url }}">b</a>` +
-		`<style>p { color: {{ css }} }</style>` +
-		`<p>{{ text }}</p>`
+		`<a title="{{ .attr }}">a</a>` +
+		`<script>var s = "{{ .js }}";</script>` +
+		`<a href="{{ .url }}">b</a>` +
+		`<style>p { color: {{ .css }} }</style>` +
+		`<p>{{ .text }}</p>`
 
 	doc, err := parser.ParseDocument("xss.html", src)
 	if err != nil {
