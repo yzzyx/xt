@@ -135,11 +135,11 @@ func (p *parser) parseBody(root bool, stop map[string]bool, what string) ([]ast.
 			}
 			nodes = append(nodes, n)
 		case "import":
-			n, err := p.parseImport()
+			// Note that we currently don't use the ast.Import node
+			_, err := p.parseImport()
 			if err != nil {
 				return nil, err
 			}
-			nodes = append(nodes, n)
 		case "comment":
 			err := p.parseComment()
 			if err != nil {
