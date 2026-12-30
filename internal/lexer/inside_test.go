@@ -64,6 +64,7 @@ func TestInsideSingleTokens(t *testing.T) {
 		{".", ItemDot, "."},
 		{",", ItemComma, ","},
 		{"=", ItemAssign, "="},
+		{"&", ItemAmp, "&"},
 	}
 	for _, c := range cases {
 		t.Run(c.body, func(t *testing.T) {

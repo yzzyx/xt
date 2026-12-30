@@ -70,6 +70,7 @@ const (
 	ItemDot      // .
 	ItemComma    // ,
 	ItemAssign   // =
+	ItemAmp      // &
 )
 
 // Item is a single token produced by the lexer. Line and Col are 1-based and
@@ -159,6 +160,8 @@ func (t ItemType) String() string {
 		return "Comma"
 	case ItemAssign:
 		return "Assign"
+	case ItemAmp:
+		return "Amp"
 	default:
 		return fmt.Sprintf("ItemType(%d)", int(t))
 	}

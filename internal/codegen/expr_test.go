@@ -36,6 +36,16 @@ func TestLowerExpr(t *testing.T) {
 		{"f(a, b)", "f(a, b)"},
 		{"obj.method(x, 1)", "obj.method(x, 1)"},
 
+		// "."-prefix binds a name to the receiver; "&" is Go's address-of
+		// operator, and the two combine.
+		{".Number", "t.Number"},
+		{".Number == 1", "t.Number == 1"},
+		{"&x", "&x"},
+		{"&user.Name", "&user.Name"},
+		{"&.Buf", "&t.Buf"},
+		{"&.A.B", "&t.A.B"},
+		{"f(&x, &.Buf)", "f(&x, &t.Buf)"},
+
 		// Unary.
 		{"not x", "!x"},
 		{"not a == b", "!(a == b)"},

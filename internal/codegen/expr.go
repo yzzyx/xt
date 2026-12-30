@@ -40,12 +40,9 @@ func LowerExpr(e ast.Expr) (string, error) {
 	case *ast.BoolLit:
 		return strconv.FormatBool(e.Value), nil
 	case *ast.Ident:
-		if strings.HasPrefix(e.Name, ".") {
-			return receiverName + e.Name, nil
-		}
-		return e.Name, nil
+		return lowerName(e.Name), nil
 	case *ast.Keyword:
-		return e.Name, nil
+		return lowerName(e.Name), nil
 
 	case *ast.Member:
 		x, err := LowerExpr(e.X)
@@ -184,6 +181,22 @@ func LowerExpr(e ast.Expr) (string, error) {
 	}
 
 	return "", fmt.Errorf("codegen: cannot lower %T", e)
+}
+
+// lowerName renders an identifier or keyword name, resolving its optional
+// prefixes: a leading "." binds the name to the receiver (".Buf" -> "t.Buf"),
+// and a leading "&" passes through as Go's address-of operator ("&x" -> "&x",
+// "&.Buf" -> "&t.Buf").
+func lowerName(name string) string {
+	amp := ""
+	if strings.HasPrefix(name, "&") {
+		amp = "&"
+		name = name[len("&"):]
+	}
+	if strings.HasPrefix(name, ".") {
+		return amp + receiverName + name
+	}
+	return amp + name
 }
 
 // operand lowers e, wrapping it in parentheses when it lowers to a Go infix or

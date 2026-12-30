@@ -450,6 +450,8 @@ func lexOperator(l *Lexer) stateFn {
 		l.emit(ItemComma)
 	case '=':
 		l.emit(ItemAssign)
+	case '&':
+		l.emit(ItemAmp)
 	case '!':
 		l.emit(ItemNot)
 	default:

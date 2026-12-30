@@ -310,6 +310,32 @@ func (p *parser) parseOperand() (ast.Expr, error) {
 	case lexer.ItemBool:
 		p.next()
 		return &ast.BoolLit{Pos: pos(it), Value: it.Val == "true"}, nil
+	case lexer.ItemAmp:
+		// '&' before an identifier (optionally '.'-prefixed) passes through
+		// verbatim as Go's address-of operator: {{ &x }} becomes &x and
+		// {{ &.Buf }} becomes &t.Buf. Anything else leaves '&' unconsumed and
+		// falls through to the error below.
+		dotted := p.peekN(1).Type == lexer.ItemDot
+		identAt := 1
+		if dotted {
+			identAt = 2
+		}
+		if p.peekN(identAt).Type != lexer.ItemIdent {
+			break
+		}
+		amp := p.next() // '&'
+		if dotted {
+			p.next() // '.'
+		}
+		id := p.next() // identifier
+		prefix := "&"
+		if dotted {
+			prefix = "&."
+		}
+		if name, ok := goKeyword(id.Val); ok {
+			return &ast.Keyword{Pos: pos(amp), Name: prefix + name}, nil
+		}
+		return &ast.Ident{Pos: pos(amp), Name: prefix + id.Val}, nil
 	case lexer.ItemDot:
 		next := p.peekN(1)
 		if next.Type != lexer.ItemIdent {
